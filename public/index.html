@@ -64,8 +64,11 @@
         <!-- Top Action Bar: Nickname + Code Join + Create Room Button -->
         <div class="grid grid-cols-1 sm:grid-cols-12 gap-2 items-end">
           <div class="sm:col-span-4">
-            <label class="block text-[11px] font-bold text-stone-300 mb-1">닉네임</label>
-            <input id="inpName" type="text" maxlength="14" placeholder="예: 치즈도둑" class="w-full px-3 py-2 rounded-xl bg-stone-900 border border-stone-700 text-sm text-white outline-none focus:border-amber-400" />
+            <label class="block text-[11px] font-bold text-stone-300 mb-1">내 닉네임</label>
+            <div class="flex gap-1.5">
+              <input id="inpName" type="text" maxlength="14" placeholder="닉네임 입력" class="w-full px-3 py-2 rounded-xl bg-stone-900 border border-stone-700 text-sm text-white outline-none focus:border-amber-400" />
+              <button id="btnSaveName" type="button" class="px-3 py-2 rounded-xl bg-stone-800 hover:bg-stone-700 border border-stone-600 text-stone-200 font-bold text-xs shrink-0">변경</button>
+            </div>
           </div>
           <div class="sm:col-span-5">
             <label class="block text-[11px] font-bold text-stone-300 mb-1">방 코드 입장</label>
@@ -291,6 +294,19 @@
         <button id="btnCancelCreateModal" type="button" class="px-4 py-2.5 rounded-xl bg-stone-800 hover:bg-stone-700 text-xs font-bold text-stone-200">취소</button>
         <button id="btnCreateRoom" type="button" class="flex-1 py-2.5 rounded-xl bg-amber-500 hover:bg-amber-400 text-stone-950 font-extrabold text-sm">방 생성하기</button>
       </div>
+    </div>
+  </div>
+
+  <!-- First-Visit Nickname Setup Modal -->
+  <div id="nicknameModal" class="fixed inset-0 z-[62] hidden bg-black/80 backdrop-blur-sm flex items-center justify-center p-4">
+    <div class="modal-themed max-w-sm w-full p-5 space-y-4">
+      <div class="text-center space-y-1">
+        <div class="text-2xl">🐭</div>
+        <h3 class="text-base font-extrabold text-amber-300">닉네임 설정</h3>
+        <p id="nicknameModalDesc" class="text-xs text-stone-300">게임에서 사용할 닉네임을 입력하세요.</p>
+      </div>
+      <input id="inpModalNickname" type="text" maxlength="14" placeholder="닉네임 (최대 14자)" class="w-full px-3 py-2.5 rounded-xl bg-stone-900 border border-stone-700 text-sm text-white outline-none focus:border-amber-400" />
+      <button id="btnConfirmNickname" type="button" class="w-full py-2.5 rounded-xl bg-amber-500 hover:bg-amber-400 text-stone-950 font-extrabold text-sm">확인</button>
     </div>
   </div>
 

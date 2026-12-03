@@ -135,9 +135,7 @@ async function bootAssets() {
 
   if (CARD_META) renderAugmentGuide();
 
-  const params = new URLSearchParams(location.search);
-  const qRoom = params.get('room');
-  if (qRoom) document.getElementById('inpCode').value = qRoom.toUpperCase();
+  initNicknameAndInvite();
 }
 
 // === CLIENT-SIDE LEGAL MOVE GUIDELINE CALCULATORS ===
@@ -362,10 +360,11 @@ socket.on('meta:cards', meta => {
 socket.on('connect', () => {
   document.getElementById('roomMeta').textContent = '실시간 서버 연결됨';
   try {
+    const qRoom = new URLSearchParams(location.search).get('room');
     const savedRoom = localStorage.getItem('stc_room');
     const savedName = localStorage.getItem('stc_name');
-    if (savedRoom) {
-      socket.emit('room:join', { code: savedRoom, playerName: savedName || '플레이어', token: getStoredToken() });
+    if (!qRoom && savedRoom && savedName) {
+      socket.emit('room:join', { code: savedRoom, playerName: savedName, token: getStoredToken() });
     }
   } catch {}
 });
@@ -455,6 +454,86 @@ socket.on('chat:msg', msg => {
     box.appendChild(div);
     box.scrollTop = box.scrollHeight;
   });
+});
+
+
+let pendingInviteRoomCode = null;
+function makeDefaultNickname() {
+  const adjs = ['날쌘', '용감한', '은밀한', '똑똑한', '치즈찾는', '수상한'];
+  const nouns = ['생쥐', '도둑', '탐정', '고양이', '치즈왕'];
+  return `${adjs[Math.floor(Math.random() * adjs.length)]}${nouns[Math.floor(Math.random() * nouns.length)]}${Math.floor(10 + Math.random() * 90)}`;
+}
+
+function initNicknameAndInvite() {
+  const params = new URLSearchParams(location.search);
+  const qRoom = (params.get('room') || '').trim().toUpperCase();
+  if (qRoom) document.getElementById('inpCode').value = qRoom;
+
+  let savedName = '';
+  try { savedName = (localStorage.getItem('stc_name') || '').trim(); } catch {}
+
+  if (savedName) {
+    document.getElementById('inpName').value = savedName;
+    if (qRoom) {
+      try { history.replaceState(null, '', location.pathname); } catch {}
+      socket.emit('room:join', { code: qRoom, playerName: savedName, token: getStoredToken() });
+    }
+  } else {
+    pendingInviteRoomCode = qRoom || null;
+    const desc = document.getElementById('nicknameModalDesc');
+    if (desc) {
+      desc.textContent = qRoom
+        ? `[${qRoom}] 방에 입장하기 전 사용할 닉네임을 설정하세요.`
+        : '게임에서 사용할 닉네임을 입력하세요. (브라우저에 자동 저장됩니다)';
+    }
+    const modalInp = document.getElementById('inpModalNickname');
+    if (modalInp) modalInp.value = makeDefaultNickname();
+    document.getElementById('nicknameModal')?.classList.remove('hidden');
+    setTimeout(() => { modalInp?.focus(); modalInp?.select(); }, 50);
+  }
+}
+
+function submitModalNickname() {
+  const modalInp = document.getElementById('inpModalNickname');
+  const name = (modalInp?.value || '').trim().slice(0, 14);
+  if (!name) {
+    showToast('닉네임을 입력하세요.');
+    modalInp?.focus();
+    return;
+  }
+  try { localStorage.setItem('stc_name', name); } catch {}
+  document.getElementById('inpName').value = name;
+  document.getElementById('nicknameModal')?.classList.add('hidden');
+
+  if (pendingInviteRoomCode) {
+    const code = pendingInviteRoomCode;
+    pendingInviteRoomCode = null;
+    try { history.replaceState(null, '', location.pathname); } catch {}
+    socket.emit('room:join', { code, playerName: name, token: getStoredToken() });
+  } else {
+    showToast(`닉네임이 '${name}'(으)로 설정되었습니다.`);
+  }
+}
+
+document.getElementById('btnConfirmNickname')?.addEventListener('click', submitModalNickname);
+document.getElementById('inpModalNickname')?.addEventListener('keydown', e => {
+  if (e.key === 'Enter') { e.preventDefault(); submitModalNickname(); }
+});
+
+function saveLobbyNickname() {
+  const inp = document.getElementById('inpName');
+  const name = (inp?.value || '').trim().slice(0, 14);
+  if (!name) {
+    showToast('닉네임을 입력하세요.');
+    inp?.focus();
+    return;
+  }
+  try { localStorage.setItem('stc_name', name); } catch {}
+  showToast(`닉네임이 '${name}'(으)로 변경되었습니다.`);
+}
+document.getElementById('btnSaveName')?.addEventListener('click', saveLobbyNickname);
+document.getElementById('inpName')?.addEventListener('keydown', e => {
+  if (e.key === 'Enter') { e.preventDefault(); saveLobbyNickname(); }
 });
 
 // === LOBBY & HEADER ACTIONS ===
