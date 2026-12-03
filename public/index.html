@@ -96,18 +96,7 @@
         </div>
 
         <div class="p-3 rounded-xl bg-stone-900/70 border border-stone-700 space-y-2">
-          <div class="space-y-1.5">
-            <div class="flex items-center justify-between">
-              <span class="text-xs font-bold text-sky-300">🤖 AI 난이도</span>
-              <span id="aiDiffHint" class="text-[10px] text-stone-400">보통</span>
-            </div>
-            <div class="grid grid-cols-3 gap-1.5">
-              <button id="btnDiffEasy" type="button" class="p-1.5 rounded-lg border text-center transition bg-stone-900 border-stone-700 text-xs font-bold text-stone-300">쉬움</button>
-              <button id="btnDiffNormal" type="button" class="p-1.5 rounded-lg border text-center transition bg-sky-500/20 border-sky-400 text-xs font-extrabold text-sky-200">보통</button>
-              <button id="btnDiffHard" type="button" class="p-1.5 rounded-lg border text-center transition bg-stone-900 border-stone-700 text-xs font-bold text-stone-300">어려움</button>
-            </div>
-          </div>
-          <label class="flex items-center justify-between gap-2 pt-1.5 border-t border-stone-800 text-xs text-stone-200 cursor-pointer select-none">
+          <label class="flex items-center justify-between gap-2 text-xs text-stone-200 cursor-pointer select-none">
             <span>🌐 공개 방 설정 <span class="text-[10px] text-stone-400">(끄면 코드로만 입장)</span></span>
             <input id="chkRoomPublic" type="checkbox" checked class="w-4 h-4 accent-amber-500 rounded" />
           </label>
@@ -241,14 +230,6 @@
         <div>
           <label class="block text-xs font-bold text-stone-300 mb-1">방 제목 (선택)</label>
           <input id="inpRoomTitle" type="text" maxlength="20" placeholder="비우면 닉네임 방 생성" class="w-full px-3 py-2 rounded-xl bg-stone-900 border border-stone-700 text-sm text-white outline-none focus:border-amber-400" />
-        </div>
-        <div>
-          <label class="block text-xs font-bold text-stone-300 mb-1">🤖 AI 난이도</label>
-          <select id="selCreateDiff" class="w-full px-3 py-2 rounded-xl bg-stone-900 border border-stone-700 text-sm text-white outline-none focus:border-amber-400">
-            <option value="easy">쉬움</option>
-            <option value="normal" selected>보통</option>
-            <option value="hard">어려움</option>
-          </select>
         </div>
         <label class="flex items-center justify-between gap-2 px-3 py-2.5 rounded-xl bg-stone-900/70 border border-stone-700 text-xs text-stone-200 cursor-pointer select-none">
           <span>🌐 공개 방으로 만들기 <span class="text-[10px] text-stone-400">(로비 목록에 노출)</span></span>

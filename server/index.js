@@ -42,7 +42,8 @@ function getRoomPublicLobby(room) {
       label: s.label,
       playerName: s.playerName,
       connected: Boolean(s.socketId),
-      isAI: s.isAI
+      isAI: s.isAI,
+      aiDifficulty: s.aiDifficulty || 'normal'
     }))
   };
 }
@@ -73,7 +74,6 @@ function getPublicRoomList() {
       playerCount: room.players.size,
       humanSeats: room.seats.filter(s => Boolean(s.token)).length,
       started: Boolean(room.engine),
-      aiDifficulty: room.aiDifficulty || 'normal'
     });
   });
   return list.sort((a, b) => Number(a.started) - Number(b.started));
@@ -146,13 +146,12 @@ io.on('connection', socket => {
   socket.emit('room:list', getPublicRoomList());
   socket.on('room:list', () => socket.emit('room:list', getPublicRoomList()));
 
-  socket.on('room:create', ({ playerName, token, isPublic = true, roomTitle = '', aiDifficulty = 'normal', showCatChecks = true } = {}) => {
+  socket.on('room:create', ({ playerName, token, isPublic = true, roomTitle = '', showCatChecks = true } = {}) => {
     removePlayerFromRoom(socket);
     const code = makeRoomCode();
     const pToken = token || crypto.randomBytes(8).toString('hex');
     const cleanName = String(playerName || '').trim().slice(0, 14) || '방장';
     const cleanTitle = String(roomTitle || '').trim().slice(0, 20) || `${cleanName}의 방`;
-    const validDiff = ['easy', 'normal', 'hard'].includes(aiDifficulty) ? aiDifficulty : 'normal';
     const room = {
       code,
       roomTitle: cleanTitle,
@@ -160,15 +159,15 @@ io.on('connection', socket => {
       hostToken: pToken,
       cheeseMode: 'three',
       showCatChecks: showCatChecks !== false,
-      aiDifficulty: validDiff,
+      aiDifficulty: 'normal',
       engine: null,
       players: new Map(),
       seats: [
-        { seatKey: 'mouse_0', team: 'mouse', index: 0, label: '생쥐 A', token: pToken, playerName: playerName || '생쥐 A', socketId: socket.id, isAI: false },
-        { seatKey: 'mouse_1', team: 'mouse', index: 1, label: '생쥐 B', token: null, playerName: null, socketId: null, isAI: true },
-        { seatKey: 'cat_0', team: 'cat', index: 0, label: '고양이 1', token: null, playerName: null, socketId: null, isAI: true },
-        { seatKey: 'cat_1', team: 'cat', index: 1, label: '고양이 2', token: null, playerName: null, socketId: null, isAI: true },
-        { seatKey: 'cat_2', team: 'cat', index: 2, label: '고양이 3', token: null, playerName: null, socketId: null, isAI: true }
+        { seatKey: 'mouse_0', team: 'mouse', index: 0, label: '생쥐 A', token: pToken, playerName: playerName || '생쥐 A', socketId: socket.id, isAI: false, aiDifficulty: 'normal' },
+        { seatKey: 'mouse_1', team: 'mouse', index: 1, label: '생쥐 B', token: null, playerName: null, socketId: null, isAI: true, aiDifficulty: 'normal' },
+        { seatKey: 'cat_0', team: 'cat', index: 0, label: '고양이 1', token: null, playerName: null, socketId: null, isAI: true, aiDifficulty: 'normal' },
+        { seatKey: 'cat_1', team: 'cat', index: 1, label: '고양이 2', token: null, playerName: null, socketId: null, isAI: true, aiDifficulty: 'normal' },
+        { seatKey: 'cat_2', team: 'cat', index: 2, label: '고양이 3', token: null, playerName: null, socketId: null, isAI: true, aiDifficulty: 'normal' }
       ],
       chat: []
     };
@@ -289,6 +288,16 @@ io.on('connection', socket => {
     broadcastRoom(room);
   });
 
+  socket.on('room:setSeatDifficulty', ({ seatKey, aiDifficulty } = {}) => {
+    const room = rooms.get(socket.data?.roomCode);
+    if (!room || room.engine || room.hostToken !== socket.data.token) return;
+    if (!['easy', 'normal', 'hard'].includes(aiDifficulty)) return;
+    const seat = room.seats.find(s => s.seatKey === seatKey);
+    if (!seat) return;
+    seat.aiDifficulty = aiDifficulty;
+    broadcastRoom(room);
+  });
+
   socket.on('room:setMode', ({ isPublic, roomTitle, showCatChecks, aiDifficulty } = {}) => {
     const room = rooms.get(socket.data?.roomCode);
     if (!room || room.engine || room.hostToken !== socket.data.token) return;
@@ -304,8 +313,8 @@ io.on('connection', socket => {
     const room = rooms.get(socket.data?.roomCode);
     if (!room || room.hostToken !== socket.data.token) return;
     const seatCfg = {
-      mice: room.seats.filter(s => s.team === 'mouse').map(s => ({ name: s.playerName || s.label, isAI: !s.token })),
-      cats: room.seats.filter(s => s.team === 'cat').map(s => ({ name: s.playerName || s.label, isAI: !s.token }))
+      mice: room.seats.filter(s => s.team === 'mouse').map(s => ({ name: s.playerName || s.label, isAI: !s.token, aiDifficulty: s.aiDifficulty || 'normal' })),
+      cats: room.seats.filter(s => s.team === 'cat').map(s => ({ name: s.playerName || s.label, isAI: !s.token, aiDifficulty: s.aiDifficulty || 'normal' }))
     };
     room.engine = new GameEngine(seatCfg, { cheeseMode: room.cheeseMode, showCatChecks: room.showCatChecks, aiDifficulty: room.aiDifficulty });
     broadcastRoom(room);

@@ -88,7 +88,7 @@ function createAIEngine({ GRAPH, NODES, EDGES, NODE_ADJ, EDGE_ADJ, RED_EDGES, QU
 
   // ==================== 1. MOUSE SETUP AI ====================
   function pickCheeseNode(engine) {
-    const diff = engine.state.aiDifficulty || 'normal';
+    const diff = engine.state.mice?.find(m => m.isAI)?.aiDifficulty || engine.state.aiDifficulty || 'normal';
     const availQ = engine.state.relocateAllowedQuads
       ? engine.state.relocateAllowedQuads.filter(q => !engine.state.cheeses.some(c => c.quad === q))
       : [0, 1, 2, 3].filter(q => !engine.state.cheeses.some(c => c.quad === q));
@@ -116,7 +116,7 @@ function createAIEngine({ GRAPH, NODES, EDGES, NODE_ADJ, EDGE_ADJ, RED_EDGES, QU
   }
 
   function pickMouseStart(engine, mouse) {
-    const diff = engine.state.aiDifficulty || 'normal';
+    const diff = mouse?.aiDifficulty || engine.state.aiDifficulty || 'normal';
     const otherPos = engine.state.mice[1 - mouse.id]?.pos;
     const opts = QUAD_START_BLACKS[mouse.allowedStartQuad].filter(nid => nid !== otherPos);
     if (!opts.length) return null;
@@ -144,7 +144,7 @@ function createAIEngine({ GRAPH, NODES, EDGES, NODE_ADJ, EDGE_ADJ, RED_EDGES, QU
 
   // ==================== 2. MOUSE TURN AI (ANTI-WALL + PERSONAS + CARDS) ====================
   function chooseMouseMove(engine, mouse) {
-    const diff = engine.state.aiDifficulty || 'normal';
+    const diff = mouse?.aiDifficulty || engine.state.aiDifficulty || 'normal';
     const persona = mouse.aiPersona || 'rush';
     const catEdges = engine.getCatOccupiedEdges();
     const blocked = (engine.state.blockedNode && engine.state.blockedNodeRound === engine.state.round)
@@ -401,7 +401,7 @@ function createAIEngine({ GRAPH, NODES, EDGES, NODE_ADJ, EDGE_ADJ, RED_EDGES, QU
 
   // ==================== 4. CAT TURN AI (SPREAD + DEDUCTION + AUGMENTS + PERSONAS) ====================
   function tryUseCatAugment(engine, cat, beliefInfo) {
-    const diff = engine.state.aiDifficulty || 'normal';
+    const diff = cat?.aiDifficulty || engine.state.aiDifficulty || 'normal';
     if (diff === 'easy') return false;
 
     const { belief, hasFreshSignal } = beliefInfo;
@@ -505,7 +505,7 @@ function createAIEngine({ GRAPH, NODES, EDGES, NODE_ADJ, EDGE_ADJ, RED_EDGES, QU
   }
 
   function executeCatTurn(engine, cat) {
-    const diff = engine.state.aiDifficulty || 'normal';
+    const diff = cat?.aiDifficulty || engine.state.aiDifficulty || 'normal';
     const persona = cat.aiPersona || 'bold_search';
     const state = engine.state;
     const beliefInfo = computeCatBelief(engine);

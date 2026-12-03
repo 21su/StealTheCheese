@@ -796,7 +796,6 @@ function renderPublicRoomList(list) {
     box.innerHTML = `<div class="h-full flex items-center justify-center text-stone-500">${q ? '검색 조건에 맞는 방이 없습니다.' : '현재 열려 있는 공개 방이 없습니다.'}</div>`;
     return;
   }
-  const diffMap = { easy: '쉬움', normal: '보통', hard: '어려움' };
   box.innerHTML = filtered.map(r => `
     <div class="p-2.5 rounded-xl bg-stone-950/70 border border-stone-700/80 hover:border-amber-400/50 transition flex items-center justify-between gap-2.5">
       <div class="min-w-0">
@@ -804,7 +803,7 @@ function renderPublicRoomList(list) {
           <span class="px-2 py-0.5 rounded bg-amber-500/20 border border-amber-400/50 text-amber-300 font-extrabold text-[11px] tracking-wider shrink-0">${r.code}</span>
           <span class="text-sm font-bold text-white truncate">${escAttr(r.title)}</span>
         </div>
-        <div class="text-[11px] text-stone-400 mt-1">방장: ${escAttr(r.hostName)} · 인원 ${r.playerCount}/5 · AI ${diffMap[r.aiDifficulty] || '보통'} · <span class="${r.started ? 'text-amber-300' : 'text-emerald-300'} font-bold">${r.started ? '게임 중(관전)' : '대기 중'}</span></div>
+        <div class="text-[11px] text-stone-400 mt-1">방장: ${escAttr(r.hostName)} · 인원 ${r.playerCount}/5 · <span class="${r.started ? 'text-amber-300' : 'text-emerald-300'} font-bold">${r.started ? '게임 중(관전)' : '대기 중'}</span></div>
       </div>
       <button type="button" onclick="joinPublicRoom('${r.code}')" class="px-3.5 py-2 rounded-lg bg-sky-500 hover:bg-sky-400 text-stone-950 font-extrabold text-xs shrink-0">${r.started ? '관전' : '입장'}</button>
     </div>`).join('');
@@ -833,11 +832,10 @@ document.getElementById('btnCreateRoom').addEventListener('click', () => {
   const name = document.getElementById('inpName').value.trim() || '방장';
   const roomTitle = document.getElementById('inpRoomTitle')?.value.trim() || '';
   const isPublic = document.getElementById('chkCreatePublic')?.checked !== false;
-  const aiDifficulty = document.getElementById('selCreateDiff')?.value || 'normal';
   const showCatChecks = document.getElementById('chkCreateShowChecks')?.checked !== false;
   try { localStorage.setItem('stc_name', name); } catch {}
   document.getElementById('createRoomModal')?.classList.add('hidden');
-  socket.emit('room:create', { playerName: name, token: getStoredToken(), isPublic, roomTitle, aiDifficulty, showCatChecks });
+  socket.emit('room:create', { playerName: name, token: getStoredToken(), isPublic, roomTitle, showCatChecks });
 });
 
 document.getElementById('btnJoinRoom').addEventListener('click', () => {
@@ -849,12 +847,6 @@ document.getElementById('btnJoinRoom').addEventListener('click', () => {
 });
 
 document.getElementById('btnStartOnline').addEventListener('click', () => socket.emit('room:start'));
-['easy', 'normal', 'hard'].forEach(diff => {
-  const id = diff === 'easy' ? 'btnDiffEasy' : diff === 'normal' ? 'btnDiffNormal' : 'btnDiffHard';
-  document.getElementById(id)?.addEventListener('click', () => {
-    if (roomState?.me?.isHost) socket.emit('room:setMode', { aiDifficulty: diff });
-  });
-});
 document.getElementById('btnClaimAllMouse').addEventListener('click', () => socket.emit('room:claimTeamAll', { team: 'mouse' }));
 document.getElementById('btnClaimAllCat').addEventListener('click', () => socket.emit('room:claimTeamAll', { team: 'cat' }));
 document.getElementById('btnReleaseExtra').addEventListener('click', () => socket.emit('room:releaseExtraSeats'));
@@ -956,29 +948,33 @@ function renderAll() {
     document.getElementById('myTeamBadge').textContent = me.team === 'mouse' ? `🐭 생쥐 팀 (${(me.seatKeys||[]).length}마리 조종)` : me.team === 'cat' ? `🐱 고양이 팀 (${(me.seatKeys||[]).length}마리 조종)` : '👀 관전자';
 
     const mySeatKeys = me.seatKeys || [];
+    const diffs = [['easy', '쉬움'], ['normal', '보통'], ['hard', '어려움']];
     document.getElementById('seatList').innerHTML = lobby.seats.map(s => {
       const isMine = mySeatKeys.includes(s.seatKey);
       const isOccupiedByOther = Boolean(s.playerName) && !isMine;
+      const isAI = !isMine && !isOccupiedByOther;
+      const curDiff = s.aiDifficulty || 'normal';
       return `
-      <button ${isOccupiedByOther ? 'disabled' : ''} onclick="claimSeat('${s.seatKey}')" class="p-2.5 rounded-xl border text-left transition ${isMine ? 'bg-amber-500/20 border-amber-400' : isOccupiedByOther ? 'bg-stone-900/50 border-stone-800 opacity-65 cursor-not-allowed' : 'bg-stone-900/70 border-stone-700 hover:border-amber-400/60'}">
-        <div class="flex items-center justify-between">
-          <span class="text-xs font-bold ${s.team === 'mouse' ? 'text-sky-300' : 'text-orange-300'}">${s.label}</span>
-          <span class="text-[10px] px-1.5 py-0.5 rounded ${isMine ? 'bg-amber-400 text-stone-950 font-extrabold' : isOccupiedByOther ? 'bg-stone-800 text-stone-400' : 'bg-purple-500/25 text-purple-200'}">${isMine ? '내가 조종' : isOccupiedByOther ? '다른 유저' : '🤖 AI'}</span>
+      <div ${isOccupiedByOther ? '' : `onclick="claimSeat('${s.seatKey}')"`} class="p-2.5 rounded-xl border text-left transition ${isMine ? 'bg-amber-500/20 border-amber-400 cursor-pointer' : isOccupiedByOther ? 'bg-stone-900/50 border-stone-800 opacity-65 cursor-not-allowed' : 'bg-stone-900/70 border-stone-700 hover:border-amber-400/60 cursor-pointer'}">
+        <div class="flex items-start justify-between gap-2">
+          <div class="min-w-0">
+            <div class="text-xs font-bold ${s.team === 'mouse' ? 'text-sky-300' : 'text-orange-300'}">${s.label}</div>
+            <div class="text-[11px] text-stone-300 mt-0.5">${isMine ? `${s.playerName} (클릭 시 AI로 전환)` : isOccupiedByOther ? `${s.playerName} ${s.connected ? '🟢' : '🔴'}` : '클릭해 내가 직접 조종'}</div>
+          </div>
+          <div class="flex flex-col items-end gap-1 shrink-0">
+            <span class="text-[10px] px-1.5 py-0.5 rounded ${isMine ? 'bg-amber-400 text-stone-950 font-extrabold' : isOccupiedByOther ? 'bg-stone-800 text-stone-400' : 'bg-purple-500/25 text-purple-200 font-bold'}">${isMine ? '내가 조종' : isOccupiedByOther ? '다른 유저' : '🤖 AI'}</span>
+            ${isAI ? `
+              <div class="flex items-center gap-0.5" onclick="event.stopPropagation()">
+                ${diffs.map(([dKey, dLbl]) => {
+                  const active = curDiff === dKey;
+                  return `<button type="button" ${me.isHost ? '' : 'disabled'} onclick="event.stopPropagation(); setSeatDiff('${s.seatKey}','${dKey}')" class="px-1.5 py-0.5 rounded text-[9px] border transition ${active ? 'bg-sky-500/30 border-sky-400 text-sky-200 font-extrabold' : 'bg-stone-900 border-stone-700 text-stone-400 hover:text-stone-200'} ${me.isHost ? 'cursor-pointer' : 'cursor-default opacity-80'}">${dLbl}</button>`;
+                }).join('')}
+              </div>
+            ` : ''}
+          </div>
         </div>
-        <div class="text-[11px] text-stone-300 mt-0.5">${isMine ? `${s.playerName} (클릭 시 AI로 전환)` : isOccupiedByOther ? `${s.playerName} ${s.connected ? '🟢' : '🔴'}` : '클릭해 내가 직접 조종'}</div>
-      </button>`;
+      </div>`;
     }).join('');
-
-    const aiDiff = lobby.aiDifficulty || 'normal';
-    const diffLabels = { easy: '쉬움', normal: '보통', hard: '어려움' };
-    const hintEl = document.getElementById('aiDiffHint');
-    if (hintEl) hintEl.textContent = diffLabels[aiDiff] || aiDiff;
-    [['easy', 'btnDiffEasy'], ['normal', 'btnDiffNormal'], ['hard', 'btnDiffHard']].forEach(([d, id]) => {
-      const b = document.getElementById(id);
-      if (!b) return;
-      const active = aiDiff === d;
-      b.className = `p-1.5 rounded-lg border text-center transition text-xs ${active ? 'bg-sky-500/25 border-sky-400 font-extrabold text-sky-200' : 'bg-stone-900 border-stone-700 font-bold text-stone-400 opacity-75'} ${me.isHost ? 'cursor-pointer hover:border-sky-400/70' : 'cursor-default'}`;
-    });
     const chkPublic = document.getElementById('chkRoomPublic');
     if (chkPublic) {
       chkPublic.checked = lobby.isPublic !== false;
@@ -1070,6 +1066,7 @@ function renderAll() {
 }
 
 window.claimSeat = seatKey => socket.emit('room:claimSeat', { seatKey });
+window.setSeatDiff = (seatKey, aiDifficulty) => socket.emit('room:setSeatDifficulty', { seatKey, aiDifficulty });
 
 function renderCatCardBadges(cat, canUseNow = false) {
   return (cat.cards || []).map(card => {
