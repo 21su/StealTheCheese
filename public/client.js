@@ -417,7 +417,7 @@ socket.on('room:update', data => {
   renderAll();
 });
 
-socket.on('room:left', () => {
+function resetToLobbyUI(toastMsg) {
   roomState = null;
   localUI = { selectedMouseId: 0, selectedMouseCard: null, selectedCatId: null, catMoveEdge: null, catMode: 'move', activeAbility: null, controllingClone: false, draftCardIdx: null };
   try { localStorage.removeItem('stc_room'); } catch {}
@@ -430,14 +430,15 @@ socket.on('room:left', () => {
   document.getElementById('btnSideTab').classList.add('hidden');
   toggleSideDrawer(false);
   document.getElementById('gameView').classList.add('hidden');
-  document.getElementById('btnSideTab').classList.add('hidden');
-  toggleSideDrawer(false);
   document.getElementById('lobbyView').classList.remove('hidden');
   document.getElementById('entryForms').classList.remove('hidden');
   document.getElementById('waitingRoom').classList.add('hidden');
   document.getElementById('chatBox').innerHTML = '';
-  showToast('방에서 나왔습니다.');
-});
+  if (toastMsg) showToast(toastMsg);
+}
+
+socket.on('room:left', () => resetToLobbyUI('방에서 나왔습니다.'));
+socket.on('room:kicked', msg => resetToLobbyUI(msg || '방에서 내보내졌습니다.'));
 
 socket.on('chat:msg', msg => {
   const box = document.getElementById('chatBox');
@@ -822,6 +823,11 @@ function renderPublicRoomList(list) {
     </div>`).join('');
 }
 
+window.kickPlayer = targetToken => {
+  if (!targetToken) return;
+  socket.emit('room:kick', { targetToken });
+};
+
 window.joinPublicRoom = code => {
   const name = document.getElementById('inpName').value.trim() || '참가자';
   try { localStorage.setItem('stc_name', name); } catch {}
@@ -1047,6 +1053,24 @@ function renderAll() {
         </div>
       </div>`;
     }).join('');
+    const players = lobby.players || [];
+    const playerCntEl = document.getElementById('roomPlayerCount');
+    const playerListEl = document.getElementById('roomPlayerList');
+    if (playerCntEl) playerCntEl.textContent = `${players.length}명`;
+    if (playerListEl) {
+      playerListEl.innerHTML = players.map(p => {
+        const seatText = (p.seats && p.seats.length) ? p.seats.join(', ') : '관전';
+        const safeName = String(p.name || '플레이어').replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;');
+        return `
+          <div class="flex items-center gap-1.5 px-2.5 py-1 rounded-lg bg-stone-950/70 border ${p.isHost ? 'border-amber-500/50' : 'border-stone-700'} text-xs">
+            <span>${p.connected ? '🟢' : '🔴'}</span>
+            <span class="font-bold text-stone-100">${safeName}</span>
+            ${p.isHost ? '<span class="px-1.5 py-0.5 rounded bg-amber-500/20 text-amber-300 text-[10px] font-bold">👑 방장</span>' : ''}
+            <span class="text-[10px] text-stone-400">(${seatText})</span>
+            ${me.isHost && !p.isHost ? `<button type="button" onclick="kickPlayer('${escAttr(p.token)}')" class="ml-1 px-1.5 py-0.5 rounded bg-red-500/20 hover:bg-red-500/40 border border-red-400/50 text-red-200 text-[10px] font-bold transition">강퇴</button>` : ''}
+          </div>`;
+      }).join('');
+    }
     const chkLocked = document.getElementById('chkRoomLocked');
     const wrapWaitPw = document.getElementById('wrapWaitPassword');
     if (chkLocked) {

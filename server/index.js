@@ -35,6 +35,13 @@ function getRoomPublicLobby(room) {
     showCatChecks: Boolean(room.showCatChecks),
     aiDifficulty: room.aiDifficulty || 'normal',
     started: Boolean(room.engine),
+    players: Array.from(room.players.entries()).map(([token, p]) => ({
+      token,
+      name: p.name,
+      connected: Boolean(p.socketId),
+      isHost: token === room.hostToken,
+      seats: room.seats.filter(s => s.token === token).map(s => s.label)
+    })),
     seats: room.seats.map(s => ({
       seatKey: s.seatKey,
       team: s.team,
@@ -230,6 +237,35 @@ io.on('connection', socket => {
   socket.on('room:leave', () => {
     removePlayerFromRoom(socket);
     socket.emit('room:left');
+  });
+
+  socket.on('room:kick', ({ targetToken } = {}) => {
+    const room = rooms.get(socket.data?.roomCode);
+    if (!room || room.hostToken !== socket.data?.token) return;
+    if (!targetToken || targetToken === room.hostToken) return;
+    const targetPlayer = room.players.get(targetToken);
+    if (!targetPlayer) return;
+
+    room.players.delete(targetToken);
+    room.seats.forEach(s => {
+      if (s.token === targetToken) {
+        s.token = null;
+        s.playerName = null;
+        s.socketId = null;
+        s.isAI = true;
+      }
+    });
+
+    if (targetPlayer.socketId) {
+      const targetSock = io.sockets.sockets.get(targetPlayer.socketId);
+      if (targetSock) {
+        targetSock.leave(room.code);
+        targetSock.data = {};
+        targetSock.emit('room:kicked', '방장에 의해 방에서 내보내졌습니다.');
+      }
+    }
+    broadcastRoom(room);
+    broadcastRoomList();
   });
 
   socket.on('room:claimSeat', ({ seatKey }) => {
