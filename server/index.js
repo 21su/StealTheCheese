@@ -40,6 +40,7 @@ function getRoomPublicLobby(room) {
       name: p.name,
       connected: Boolean(p.socketId),
       isHost: token === room.hostToken,
+      ready: Boolean(p.ready),
       seats: room.seats.filter(s => s.token === token).map(s => s.label)
     })),
     seats: room.seats.map(s => ({
@@ -142,7 +143,10 @@ function removePlayerFromRoom(socket) {
   }
   if (room.hostToken === token) {
     const nextPlayer = room.players.values().next().value;
-    if (nextPlayer) room.hostToken = nextPlayer.token;
+    if (nextPlayer) {
+      room.hostToken = nextPlayer.token;
+      nextPlayer.ready = false;
+    }
   }
   broadcastRoom(room);
   broadcastRoomList();
@@ -184,7 +188,7 @@ io.on('connection', socket => {
       ],
       chat: []
     };
-    room.players.set(pToken, { token: pToken, name: playerName || '플레이어', socketId: socket.id });
+    room.players.set(pToken, { token: pToken, name: playerName || '플레이어', socketId: socket.id, ready: false });
     rooms.set(code, room);
     socket.join(code);
     socket.data = { roomCode: code, token: pToken };
@@ -217,7 +221,7 @@ io.on('connection', socket => {
       });
     } else {
       const name = playerName || `플레이어${room.players.size + 1}`;
-      room.players.set(pToken, { token: pToken, name, socketId: socket.id });
+      room.players.set(pToken, { token: pToken, name, socketId: socket.id, ready: false });
       if (!room.engine) {
         const emptySeat = room.seats.find(s => !s.token);
         if (emptySeat) {
@@ -372,9 +376,25 @@ io.on('connection', socket => {
     broadcastRoomList();
   });
 
+  socket.on('room:toggleReady', () => {
+    const room = rooms.get(socket.data?.roomCode);
+    if (!room || room.engine) return;
+    const p = room.players.get(socket.data?.token);
+    if (!p || room.hostToken === p.token) return;
+    p.ready = !p.ready;
+    broadcastRoom(room);
+  });
+
   socket.on('room:start', () => {
     const room = rooms.get(socket.data?.roomCode);
     if (!room || room.hostToken !== socket.data.token) return;
+    const unready = Array.from(room.players.values()).filter(
+      p => p.token !== room.hostToken && room.seats.some(s => s.token === p.token) && !p.ready
+    );
+    if (unready.length) {
+      return socket.emit('room:error', `아직 준비하지 않은 참가자가 있습니다 (${unready.map(p => p.name).join(', ')})`);
+    }
+    room.players.forEach(p => { p.ready = false; });
     const seatCfg = {
       mice: room.seats.filter(s => s.team === 'mouse').map(s => ({ name: s.playerName || s.label, isAI: !s.token, aiDifficulty: s.aiDifficulty || 'normal' })),
       cats: room.seats.filter(s => s.team === 'cat').map(s => ({ name: s.playerName || s.label, isAI: !s.token, aiDifficulty: s.aiDifficulty || 'normal' }))

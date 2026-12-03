@@ -793,7 +793,6 @@ function renderSideDrawer(game, me) {
   body.innerHTML = mouseSection + catSection;
 }
 
-document.getElementById('btnLeaveLobby').addEventListener('click', openLeaveConfirm);
 
 let latestRoomList = [];
 function renderPublicRoomList(list) {
@@ -914,6 +913,7 @@ document.getElementById('btnJoinRoom').addEventListener('click', () => {
 });
 
 document.getElementById('btnStartOnline').addEventListener('click', () => socket.emit('room:start'));
+document.getElementById('btnToggleReady')?.addEventListener('click', () => socket.emit('room:toggleReady'));
 document.getElementById('btnClaimAllMouse').addEventListener('click', () => socket.emit('room:claimTeamAll', { team: 'mouse' }));
 document.getElementById('btnClaimAllCat').addEventListener('click', () => socket.emit('room:claimTeamAll', { team: 'cat' }));
 document.getElementById('btnReleaseExtra').addEventListener('click', () => socket.emit('room:releaseExtraSeats'));
@@ -943,11 +943,25 @@ document.getElementById('chkShowCatChecks').addEventListener('change', e => {
 });
 
 
-document.getElementById('btnCopyRoom').addEventListener('click', () => {
+function copyRoomInviteUrl() {
   if (!roomState) return;
   const url = `${location.origin}/?room=${roomState.lobby.code}`;
-  navigator.clipboard?.writeText(url).then(() => showToast(`방 링크 복사됨: ${roomState.lobby.code}`)).catch(() => showToast(`방 코드: ${roomState.lobby.code}`));
-});
+  if (navigator.clipboard?.writeText) {
+    navigator.clipboard.writeText(url)
+      .then(() => showToast(`방 초대 링크가 복사되었습니다! (${roomState.lobby.code})`))
+      .catch(() => showToast(`초대 URL: ${url}`));
+  } else {
+    const ta = document.createElement('textarea');
+    ta.value = url;
+    document.body.appendChild(ta);
+    ta.select();
+    try { document.execCommand('copy'); showToast(`방 초대 링크가 복사되었습니다! (${roomState.lobby.code})`); }
+    catch { showToast(`초대 URL: ${url}`); }
+    document.body.removeChild(ta);
+  }
+}
+document.getElementById('btnCopyRoom').addEventListener('click', copyRoomInviteUrl);
+document.getElementById('btnInviteUrl')?.addEventListener('click', copyRoomInviteUrl);
 
 document.getElementById('chatForm').addEventListener('submit', e => {
   e.preventDefault();
@@ -1084,6 +1098,9 @@ function renderAll() {
             </div>
             <div class="flex items-center gap-1.5 shrink-0">
               <span class="text-[10px] text-stone-400">${seatText}</span>
+              ${!p.isHost ? (p.ready
+                ? '<span class="px-1.5 py-0.5 rounded bg-emerald-500/20 border border-emerald-400/50 text-emerald-300 text-[10px] font-bold">✅ 준비</span>'
+                : '<span class="px-1.5 py-0.5 rounded bg-stone-800 border border-stone-600 text-stone-400 text-[10px] font-bold">⏳ 대기</span>') : ''}
               ${me.isHost && !p.isHost ? `<button type="button" onclick="kickPlayer('${escAttr(p.token)}')" class="px-2 py-0.5 rounded bg-red-500/20 hover:bg-red-500/40 border border-red-400/50 text-red-200 text-[10px] font-bold transition">강퇴</button>` : ''}
             </div>
           </div>`;
@@ -1102,12 +1119,36 @@ function renderAll() {
     chkChecks.checked = Boolean(lobby.showCatChecks);
     chkChecks.disabled = !me.isHost;
 
+    const startBtn = document.getElementById('btnStartOnline');
+    const readyBtn = document.getElementById('btnToggleReady');
+    const waitHint = document.getElementById('waitHostHint');
+    const myPlayer = players.find(p => p.token === me.token);
+    const isReady = Boolean(myPlayer?.ready);
+
     if (me.isHost) {
-      document.getElementById('btnStartOnline').classList.remove('hidden');
-      document.getElementById('waitHostHint').classList.add('hidden');
+      const seatedGuests = players.filter(p => !p.isHost && p.seats && p.seats.length > 0);
+      const readyGuests = seatedGuests.filter(p => p.ready);
+      const allReady = seatedGuests.length === 0 || readyGuests.length === seatedGuests.length;
+      startBtn.classList.remove('hidden');
+      readyBtn?.classList.add('hidden');
+      startBtn.disabled = !allReady;
+      startBtn.classList.toggle('opacity-50', !allReady);
+      startBtn.classList.toggle('cursor-not-allowed', !allReady);
+      startBtn.textContent = allReady ? '게임 시작하기 →' : `참가자 준비 대기 중 (${readyGuests.length}/${seatedGuests.length})`;
+      waitHint.classList.add('hidden');
     } else {
-      document.getElementById('btnStartOnline').classList.add('hidden');
-      document.getElementById('waitHostHint').classList.remove('hidden');
+      startBtn.classList.add('hidden');
+      if (readyBtn) {
+        readyBtn.classList.remove('hidden');
+        readyBtn.textContent = isReady ? '⏳ 준비 취소' : '✅ 준비하기';
+        readyBtn.className = isReady
+          ? 'px-6 py-2.5 rounded-xl bg-stone-700 hover:bg-stone-600 border border-stone-500 text-stone-100 font-extrabold text-sm transition'
+          : 'px-6 py-2.5 rounded-xl bg-emerald-500 hover:bg-emerald-400 text-stone-950 font-extrabold text-sm transition';
+      }
+      waitHint.textContent = isReady
+        ? '준비 완료! 방장이 게임을 시작할 때까지 기다리는 중...'
+        : '준비하기 버튼을 눌러 게임 시작을 준비하세요.';
+      waitHint.classList.remove('hidden');
     }
     return;
   }

@@ -132,9 +132,12 @@
               <div id="seatList" class="grid grid-cols-1 sm:grid-cols-2 gap-2"></div>
             </div>
 
-            <div class="flex gap-2">
-              <button id="btnLeaveLobby" class="px-4 py-3 rounded-xl bg-stone-800 hover:bg-red-500/30 border border-stone-600 hover:border-red-400 text-stone-200 font-bold text-sm">🚪 방 나가기</button>
-              <button id="btnStartOnline" class="hidden flex-1 py-3 rounded-xl bg-amber-500 hover:bg-amber-400 text-stone-950 font-extrabold text-sm">게임 시작하기 →</button>
+            <div class="flex flex-wrap items-center justify-between gap-2 pt-1">
+              <button id="btnInviteUrl" type="button" class="px-4 py-2.5 rounded-xl bg-sky-500/20 hover:bg-sky-500/35 border border-sky-400/50 text-sky-200 font-bold text-xs sm:text-sm transition">🔗 초대 링크 복사</button>
+              <div class="flex items-center gap-2 ml-auto">
+                <button id="btnToggleReady" type="button" class="hidden px-6 py-2.5 rounded-xl bg-emerald-500 hover:bg-emerald-400 text-stone-950 font-extrabold text-sm transition">✅ 준비하기</button>
+                <button id="btnStartOnline" class="hidden px-6 py-2.5 rounded-xl bg-amber-500 hover:bg-amber-400 text-stone-950 font-extrabold text-sm transition">게임 시작하기 →</button>
+              </div>
             </div>
             <div id="waitHostHint" class="text-center text-xs text-stone-400">방장이 게임을 시작할 때까지 기다리는 중...</div>
           </div>
