@@ -5,13 +5,14 @@
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
   <title>치즈를 훔쳐라! — 온라인 멀티플레이어</title>
   <script src="https://cdn.tailwindcss.com/3.4.17"></script>
+  <link rel="icon" type="image/png" href="/img/favicon.png" />
   <link rel="stylesheet" href="/style.css" />
 </head>
 <body class="flex flex-col min-h-screen">
-  <header class="sticky top-0 z-30 bg-[#1a1512]/95 backdrop-blur border-b border-[#3a3028] px-4 py-2">
+  <header class="sticky top-0 z-30 bg-[#18120e]/90 backdrop-blur-md border-b border-amber-500/25 px-4 py-2 shadow-lg">
     <div class="max-w-[1840px] w-full mx-auto flex flex-wrap items-center justify-between gap-2">
-      <div class="flex items-center gap-2">
-        <span class="text-xl">🧀</span>
+      <div class="flex items-center gap-2.5">
+        <img src="/img/logo_emblem.webp" alt="로고" class="w-9 h-9 rounded-full object-cover border border-amber-400/60 shadow-md shrink-0" />
         <div>
           <h1 class="text-sm sm:text-base font-extrabold text-amber-300 leading-tight">치즈를 훔쳐라! 온라인</h1>
           <div id="roomMeta" class="text-[11px] text-stone-400">서버 연결 중...</div>
@@ -30,10 +31,10 @@
   </header>
 
   <!-- Right Collapsible Info Drawer & Edge Toggle Tab (Augments & Mouse Card Usage) -->
-  <button id="btnSideTab" type="button" class="hidden fixed right-0 top-1/2 -translate-y-1/2 z-30 px-2 py-3 rounded-l-xl bg-amber-500/95 hover:bg-amber-400 text-stone-950 font-extrabold text-xs shadow-2xl border border-r-0 border-amber-300 transition-transform" style="writing-mode: vertical-rl; text-orientation: upright;">
+  <button id="btnSideTab" type="button" class="hidden fixed right-0 top-1/2 -translate-y-1/2 z-30 px-2 py-3 rounded-l-xl bg-gradient-to-b from-amber-400 to-amber-500 hover:from-amber-300 hover:to-amber-400 text-stone-950 font-extrabold text-xs shadow-2xl border border-r-0 border-amber-200/80 transition-transform" style="writing-mode: vertical-rl; text-orientation: upright;">
     📋 카드·증강
   </button>
-  <aside id="sideDrawer" class="fixed right-0 top-[56px] bottom-0 w-80 max-w-[88vw] z-40 bg-[#1a1512]/98 backdrop-blur-md border-l border-[#3a3028] shadow-2xl transform translate-x-full transition-transform duration-300 flex flex-col">
+  <aside id="sideDrawer" class="fixed right-0 top-[56px] bottom-0 w-80 max-w-[88vw] z-40 bg-[#1a1410]/95 backdrop-blur-md border-l border-amber-500/35 shadow-2xl transform translate-x-full transition-transform duration-300 flex flex-col">
     <div class="px-4 py-3 border-b border-stone-700 flex items-center justify-between">
       <h2 class="text-sm font-extrabold text-amber-300">📋 양팀 카드·증강 현황</h2>
       <button id="btnCloseSideDrawer" type="button" class="px-2.5 py-1 rounded-lg bg-stone-800 hover:bg-stone-700 text-xs font-bold text-stone-200">접기 ▶</button>
@@ -43,8 +44,9 @@
 
   <!-- Lobby Screen -->
   <section id="lobbyView" class="flex-1 flex items-center justify-center p-4">
-    <div class="panel-card max-w-3xl w-full p-5 sm:p-6 space-y-4 border-amber-500/40">
-      <div class="flex items-start justify-between gap-3">
+    <div class="lobby-board-card max-w-3xl w-full p-5 sm:p-6 space-y-4">
+      <div class="flex items-center gap-3.5">
+        <img src="/img/logo_emblem.webp" alt="치즈를 훔쳐라" class="w-14 h-14 rounded-2xl object-cover border border-amber-400/60 shadow-xl shrink-0" />
         <div>
           <span class="inline-block px-2.5 py-0.5 rounded-full bg-amber-500/20 text-amber-300 text-xs font-bold mb-1">2vs3 온라인 팀전</span>
           <h2 class="text-2xl font-extrabold text-white">치즈를 훔쳐라! 멀티 로비</h2>
@@ -72,7 +74,7 @@
         </div>
 
         <!-- Main Prominent Public Room List + Search -->
-        <div class="p-3.5 rounded-xl bg-stone-900/75 border border-stone-700/80 space-y-2.5">
+        <div class="p-3.5 rounded-xl bg-stone-950/75 backdrop-blur-sm border border-amber-500/25 space-y-2.5 shadow-inner">
           <div class="flex flex-wrap items-center justify-between gap-2">
             <span class="text-sm font-extrabold text-amber-300">🌐 공개 방 목록 <span id="publicRoomCount" class="text-xs text-stone-400 font-bold ml-1">0개</span></span>
             <div class="flex items-center gap-1.5 flex-1 sm:flex-initial sm:w-64">
@@ -221,7 +223,7 @@
 
   <!-- Create Room Modal -->
   <div id="createRoomModal" onclick="if(event.target===this)this.classList.add('hidden')" class="fixed inset-0 z-[58] hidden bg-black/80 backdrop-blur-sm flex items-center justify-center p-4">
-    <div class="panel-card max-w-md w-full p-5 space-y-4 border-amber-500/50 shadow-2xl">
+    <div class="modal-themed max-w-md w-full p-5 space-y-4">
       <div class="flex items-center justify-between">
         <h3 class="text-base font-extrabold text-amber-300">🏠 새 방 만들기</h3>
         <button id="btnCloseCreateModal" type="button" class="px-2.5 py-1 rounded-lg bg-stone-800 hover:bg-stone-700 text-xs font-bold text-stone-300">닫기 ✕</button>
@@ -249,7 +251,7 @@
 
   <!-- Card Zoom Modal -->
   <div id="cardZoomModal" onclick="if(event.target===this)this.classList.add('hidden')" class="fixed inset-0 z-[60] hidden bg-black/80 backdrop-blur-sm flex items-center justify-center p-4">
-    <div class="panel-card max-w-sm w-full p-4 space-y-3 text-center border-amber-500/50">
+    <div class="modal-themed max-w-sm w-full p-4 space-y-3 text-center">
       <img id="zoomImg" src="" alt="카드 이미지" class="w-56 mx-auto rounded-xl shadow-2xl border border-stone-600" />
       <div id="zoomTier" class="text-[11px] font-bold text-amber-400"></div>
       <div id="zoomTitle" class="text-base font-extrabold text-white"></div>
@@ -260,7 +262,7 @@
 
   <!-- Interactive Tutorial Modal (Guide + Playable Mouse + Playable Cat) -->
   <div id="tutorialModal" class="fixed inset-0 z-[55] hidden bg-black/85 backdrop-blur-sm flex items-center justify-center p-3 sm:p-5">
-    <div class="panel-card max-w-3xl w-full h-[640px] max-h-[90vh] flex flex-col overflow-hidden border-amber-400/50 shadow-2xl">
+    <div class="modal-themed max-w-3xl w-full h-[640px] max-h-[90vh] flex flex-col overflow-hidden">
       <!-- Top Header -->
       <div class="px-5 py-3.5 border-b border-stone-700/90 flex items-center justify-between gap-3 bg-[#1d1713]">
         <div class="flex items-center gap-2.5">
@@ -312,7 +314,7 @@
 
   <!-- Rules & All 18 Augments Guide Modal -->
   <div id="guideModal" class="fixed inset-0 z-50 hidden bg-black/80 backdrop-blur-sm flex items-center justify-center p-3">
-    <div class="panel-card max-w-4xl w-full max-h-[88vh] flex flex-col overflow-hidden border-amber-500/40">
+    <div class="modal-themed max-w-4xl w-full max-h-[88vh] flex flex-col overflow-hidden">
       <div class="flex items-center justify-between px-5 py-3.5 border-b border-stone-700">
         <h2 class="text-lg font-extrabold text-amber-300">📖 공식 규칙 & 증강·능력 카드 18종 도감</h2>
         <button id="btnCloseGuide" class="px-3 py-1 rounded-lg bg-stone-800 hover:bg-stone-700 text-xs font-bold">닫기 ✕</button>

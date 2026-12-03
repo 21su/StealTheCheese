@@ -4,14 +4,29 @@
 body {
   margin: 0;
   font-family: 'Inter', -apple-system, BlinkMacSystemFont, 'Apple SD Gothic Neo', 'Malgun Gothic', sans-serif;
-  background: radial-gradient(circle at top, #282019 0%, #15110e 100%);
+  background: linear-gradient(rgba(14, 11, 9, 0.52), rgba(12, 9, 7, 0.68)), url('/img/bg_main.webp') center/cover fixed no-repeat;
+  background-color: #15110e;
   color: #f5efe6;
 }
 .panel-card {
-  background: rgba(36, 30, 26, 0.94);
-  border: 1px solid #3d332a;
-  border-radius: 14px;
-  box-shadow: 0 8px 24px rgba(0, 0, 0, 0.35);
+  background: linear-gradient(180deg, rgba(34, 27, 22, 0.88) 0%, rgba(22, 17, 14, 0.93) 100%);
+  backdrop-filter: blur(10px);
+  border: 1px solid rgba(217, 168, 92, 0.24);
+  border-radius: 16px;
+  box-shadow: 0 12px 32px rgba(0, 0, 0, 0.5), inset 0 1px 0 rgba(255, 228, 179, 0.08);
+}
+.lobby-board-card {
+  background: linear-gradient(rgba(18, 14, 12, 0.72), rgba(16, 12, 10, 0.84)), url('/img/bg_lobby.webp') center/cover no-repeat;
+  backdrop-filter: blur(6px);
+  border: 1.5px solid rgba(245, 185, 90, 0.4);
+  border-radius: 18px;
+  box-shadow: 0 22px 56px rgba(0, 0, 0, 0.72), inset 0 1px 0 rgba(255, 224, 160, 0.14);
+}
+.modal-themed {
+  background: linear-gradient(rgba(20, 15, 12, 0.78), rgba(15, 11, 9, 0.88)), url('/img/bg_modal.webp') center/cover no-repeat;
+  border: 1.5px solid rgba(217, 168, 92, 0.45);
+  border-radius: 18px;
+  box-shadow: 0 24px 64px rgba(0, 0, 0, 0.82), inset 0 1px 0 rgba(255, 224, 160, 0.15);
 }
 .board-wrap {
   position: relative;
@@ -19,9 +34,9 @@ body {
   max-width: min(100%, calc(100vh - 102px));
   aspect-ratio: 1250 / 1240;
   margin: 0;
-  border-radius: 14px;
+  border-radius: 16px;
   overflow: hidden;
-  box-shadow: 0 20px 50px rgba(0, 0, 0, 0.65), 0 0 0 2px #473a2f;
+  box-shadow: 0 22px 55px rgba(0, 0, 0, 0.75), 0 0 0 2px rgba(217, 168, 92, 0.38);
   background: #2c221a;
 }
 #gameCanvas {
@@ -43,7 +58,7 @@ body {
 }
 .custom-scroll::-webkit-scrollbar { width: 6px; }
 .custom-scroll::-webkit-scrollbar-track { background: #1c1714; }
-.custom-scroll::-webkit-scrollbar-thumb { background: #4a3d32; border-radius: 4px; }
+.custom-scroll::-webkit-scrollbar-thumb { background: #5a493a; border-radius: 4px; }
 
 /* Interactive Tutorial Enhancements */
 @keyframes tutFadeIn {
