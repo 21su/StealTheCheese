@@ -433,6 +433,7 @@ function resetToLobbyUI(toastMsg) {
   document.getElementById('lobbyView').classList.remove('hidden');
   document.getElementById('entryForms').classList.remove('hidden');
   document.getElementById('waitingRoom').classList.add('hidden');
+  document.getElementById('waitSideColumn')?.classList.add('hidden');
   document.getElementById('chatBox').innerHTML = '';
   const waitChat = document.getElementById('waitChatBox');
   if (waitChat) waitChat.innerHTML = '';
@@ -1034,6 +1035,7 @@ function renderAll() {
   toggleSideDrawer(false);
     document.getElementById('entryForms').classList.add('hidden');
     document.getElementById('waitingRoom').classList.remove('hidden');
+    document.getElementById('waitSideColumn')?.classList.remove('hidden');
     document.getElementById('displayRoomCode').textContent = lobby.code;
     document.getElementById('myTeamBadge').textContent = me.team === 'mouse' ? `🐭 생쥐 팀 (${(me.seatKeys||[]).length}마리 조종)` : me.team === 'cat' ? `🐱 고양이 팀 (${(me.seatKeys||[]).length}마리 조종)` : '👀 관전자';
 
@@ -1074,12 +1076,16 @@ function renderAll() {
         const seatText = (p.seats && p.seats.length) ? p.seats.join(', ') : '관전';
         const safeName = String(p.name || '플레이어').replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;');
         return `
-          <div class="flex items-center gap-1.5 px-2.5 py-1 rounded-lg bg-stone-950/70 border ${p.isHost ? 'border-amber-500/50' : 'border-stone-700'} text-xs">
-            <span>${p.connected ? '🟢' : '🔴'}</span>
-            <span class="font-bold text-stone-100">${safeName}</span>
-            ${p.isHost ? '<span class="px-1.5 py-0.5 rounded bg-amber-500/20 text-amber-300 text-[10px] font-bold">👑 방장</span>' : ''}
-            <span class="text-[10px] text-stone-400">(${seatText})</span>
-            ${me.isHost && !p.isHost ? `<button type="button" onclick="kickPlayer('${escAttr(p.token)}')" class="ml-1 px-1.5 py-0.5 rounded bg-red-500/20 hover:bg-red-500/40 border border-red-400/50 text-red-200 text-[10px] font-bold transition">강퇴</button>` : ''}
+          <div class="flex items-center justify-between gap-2 px-3 py-2 rounded-xl bg-stone-950/75 border ${p.isHost ? 'border-amber-500/50' : 'border-stone-700/80'} text-xs">
+            <div class="min-w-0 flex items-center gap-1.5">
+              <span class="shrink-0">${p.connected ? '🟢' : '🔴'}</span>
+              <span class="font-bold text-stone-100 truncate">${safeName}</span>
+              ${p.isHost ? '<span class="px-1.5 py-0.5 rounded bg-amber-500/20 text-amber-300 text-[10px] font-bold shrink-0">👑 방장</span>' : ''}
+            </div>
+            <div class="flex items-center gap-1.5 shrink-0">
+              <span class="text-[10px] text-stone-400">${seatText}</span>
+              ${me.isHost && !p.isHost ? `<button type="button" onclick="kickPlayer('${escAttr(p.token)}')" class="px-2 py-0.5 rounded bg-red-500/20 hover:bg-red-500/40 border border-red-400/50 text-red-200 text-[10px] font-bold transition">강퇴</button>` : ''}
+            </div>
           </div>`;
       }).join('');
     }
