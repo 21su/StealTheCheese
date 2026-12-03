@@ -301,6 +301,18 @@ io.on('connection', socket => {
         } else {
           res = room.engine.stageMouseMove(payload.mouseId, payload.nodeId, payload.cardType || null);
         }
+      } else if (type === 'setMouseReady') {
+        if (!myIndices.includes(payload.mouseId)) {
+          res = { error: '본인이 조종하는 생쥐의 준비 상태만 변경할 수 있습니다!' };
+        } else {
+          res = room.engine.setMouseReady(payload.mouseId, payload.ready);
+        }
+      } else if (type === 'setMouseAutoReady') {
+        if (!myIndices.includes(payload.mouseId)) {
+          res = { error: '본인이 조종하는 생쥐의 자동 준비만 변경할 수 있습니다!' };
+        } else {
+          res = room.engine.setMouseAutoReady(payload.mouseId, payload.autoReady);
+        }
       } else if (type === 'confirmMouseTurn') {
         res = room.engine.confirmMouseTurn();
       }

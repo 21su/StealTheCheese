@@ -1,8 +1,12 @@
 /**
- * 치즈를 훔쳐라! — 전략 AI 엔진 (v26)
+ * 치즈를 훔쳐라! — 전략 AI 엔진 (v28)
  * - 난이도: easy(쉬움) / normal(보통) / hard(어려움)
  * - 생쥐 성향(랜덤): rush(신속 돌파형) / detour(우회 교란형)
  * - 고양이 성향(랜덤): bold_search(과감한 탐색형) / careful_search(섬세한 탐색형) / bold_capture(과감한 포획형)
+ * - v28 개선:
+ *   1) roundStep(단조 증가 스텝) 기반 시간 경과 계산으로 치즈 턴 -3 시에도 오차 없음
+ *   2) 도난 구역(stolenQuadsThisRound) 발생 시 도난 시점 이전의 오래된 발자국 가중치 감쇠 + 도난 구역→쥐구멍 최단 탈출로 집중 추론
+ *   3) 오래된 발자국(시작 위치 등) 위에 생쥐가 그대로 있다고 착각해 합류·포획만 반복하는 현상 차단
  */
 
 const HOLES = [2, 9, 142, 149];
@@ -90,7 +94,6 @@ function createAIEngine({ GRAPH, NODES, EDGES, NODE_ADJ, EDGE_ADJ, RED_EDGES, QU
       : [0, 1, 2, 3].filter(q => !engine.state.cheeses.some(c => c.quad === q));
     if (!availQ.length) return null;
 
-    // Pick a quadrant (shuffled)
     const targetQ = availQ[Math.floor(Math.random() * availQ.length)];
     const whites = GRAPH.nodes.filter(n => n.q === targetQ && n.type === 'white');
     if (!whites.length) return null;
@@ -98,20 +101,15 @@ function createAIEngine({ GRAPH, NODES, EDGES, NODE_ADJ, EDGE_ADJ, RED_EDGES, QU
       return whites[Math.floor(Math.random() * whites.length)].id;
     }
 
-    // Strategic placement: prefer white nodes with good escape routes (degree >= 3),
-    // not right next to center red cat spawns, and reasonable distance to burrow
     const hole = QUAD_HOLE[targetQ];
-    let bestScore = -1e9;
-    let candidates = [];
+    const candidates = [];
     for (const n of whites) {
       const deg = (NODE_ADJ[n.id] || []).length;
       const dCenter = minDistToCenter(n.id);
       const dHole = NODE_DIST[n.id]?.[hole] ?? 8;
-      // Sweet spot: far from cats at center (dCenter >= 4), moderate-close to burrow (dHole 2..5), high degree
       let score = deg * 4.5 + Math.min(dCenter, 7) * 3.0 - Math.abs(dHole - 3.5) * 2.2;
       score += Math.random() * (diff === 'hard' ? 1.8 : 4.0);
       candidates.push({ id: n.id, score });
-      if (score > bestScore) bestScore = score;
     }
     candidates.sort((a, b) => b.score - a.score);
     return candidates[0].id;
@@ -147,19 +145,17 @@ function createAIEngine({ GRAPH, NODES, EDGES, NODE_ADJ, EDGE_ADJ, RED_EDGES, QU
   // ==================== 2. MOUSE TURN AI (ANTI-WALL + PERSONAS + CARDS) ====================
   function chooseMouseMove(engine, mouse) {
     const diff = engine.state.aiDifficulty || 'normal';
-    const persona = mouse.aiPersona || 'rush'; // 'rush' | 'detour'
+    const persona = mouse.aiPersona || 'rush';
     const catEdges = engine.getCatOccupiedEdges();
     const blocked = (engine.state.blockedNode && engine.state.blockedNodeRound === engine.state.round)
       ? engine.state.blockedNode : null;
     const usedHoles = new Set(engine.state.usedHolesThisRound || []);
     const other = engine.state.mice[1 - mouse.id];
 
-    // Determine target set for this mouse (cooperate with partner mouse so they split targets!)
     const targetSet = new Set();
     if (!mouse.hasCheese) {
       const availCheeses = engine.state.cheeses.filter(c => c.stolenBy === null);
       if (availCheeses.length > 1 && other && !other.delivered && !other.hasCheese && other.pos !== null) {
-        // Assign distinct closest cheese per mouse in normal/hard
         availCheeses.sort((a, b) => (NODE_DIST[mouse.pos]?.[a.nodeId] ?? 20) - (NODE_DIST[mouse.pos]?.[b.nodeId] ?? 20));
         const otherClosest = availCheeses.reduce((best, c) =>
           (NODE_DIST[other.pos]?.[c.nodeId] ?? 20) < (NODE_DIST[other.pos]?.[best.nodeId] ?? 20) ? c : best, availCheeses[0]);
@@ -175,7 +171,6 @@ function createAIEngine({ GRAPH, NODES, EDGES, NODE_ADJ, EDGE_ADJ, RED_EDGES, QU
       HOLES.filter(h => !usedHoles.has(h)).forEach(h => targetSet.add(h));
     }
 
-    // Build all candidate actions: normal + special cards
     const actions = [];
     const normalMoves = engine.getMouseLegalMoves(mouse.id, null);
     normalMoves.forEach(nid => actions.push({ nodeId: nid, cardType: null }));
@@ -211,21 +206,17 @@ function createAIEngine({ GRAPH, NODES, EDGES, NODE_ADJ, EDGE_ADJ, RED_EDGES, QU
       const nid = act.nodeId;
       let score = 0;
 
-      // 1. Instant goal bonus (steal cheese or deliver to burrow!)
       if (!mouse.hasCheese && targetSet.has(nid)) score += 90;
       if (mouse.hasCheese && targetSet.has(nid)) score += 140;
 
-      // 2. Progress toward goal avoiding cat-blocked roads (fixes running into walls!)
       const nextAvoidDist = bfsDistAvoidCats(nid, targetSet, NODE_ADJ, catEdges, blocked);
       const rawDist = Math.min(...Array.from(targetSet).map(t => NODE_DIST[nid]?.[t] ?? 20));
       const effDist = Math.min(nextAvoidDist, rawDist + 4);
       const progressWeight = persona === 'rush' || isUrgent ? 11.5 : 7.5;
       score -= effDist * progressWeight;
 
-      // 3. Cat danger & escape safety
       const catDist = minDistToCats(engine, nid);
       if (catDist === 0) {
-        // Standing right next to a cat's current intersection -> huge danger!
         score -= (diff === 'hard' ? 70 : diff === 'normal' ? 48 : 22);
       } else if (catDist === 1) {
         score -= (persona === 'detour' ? 28 : 18);
@@ -235,18 +226,16 @@ function createAIEngine({ GRAPH, NODES, EDGES, NODE_ADJ, EDGE_ADJ, RED_EDGES, QU
         score += Math.min(catDist, 5) * (persona === 'detour' ? 3.5 : 1.5);
       }
 
-      // 4. Anti-wall / Anti-dead-end degree & 2-step lookahead (hard)
       const escapeNeighbors = (NODE_ADJ[nid] || []).filter(({ to, edgeIds }) =>
         to !== blocked && !edgeIds.some(eid => catEdges.has(eid))
       );
       if (escapeNeighbors.length <= 1 && !targetSet.has(nid)) {
-        score -= 32; // Never trap yourself in a dead end!
+        score -= 32;
       } else {
         score += Math.min(escapeNeighbors.length, 4) * 3.0;
       }
 
       if (diff === 'hard' && !targetSet.has(nid)) {
-        // 2-step lookahead: check best safe continuation from nid
         let bestNext = -50;
         for (const { to: nxt2 } of escapeNeighbors) {
           const d2 = minDistToCats(engine, nxt2);
@@ -257,27 +246,22 @@ function createAIEngine({ GRAPH, NODES, EDGES, NODE_ADJ, EDGE_ADJ, RED_EDGES, QU
         score += bestNext * 0.45;
       }
 
-      // 5. Anti-backtracking / trail confusion
       if (recentTrail.has(nid)) score -= 22;
       else if (fullTrail.has(nid)) score -= 8;
 
-      // Detour persona bonus: when cat is within 3 hops, prefer lateral/flanking nodes that break straight lines
       if (persona === 'detour' && curCatDist <= 3 && !recentTrail.has(nid) && catDist > curCatDist) {
         score += 12;
       }
 
-      // 6. Card economy (don't waste special cards when normal move is safe & efficient)
       if (act.cardType) {
         const cardCost = diff === 'hard' ? 13 : 16;
         score -= cardCost;
-        // Bonus if card breaks out of danger (curCatDist <= 1) or bypasses a cat-blocked road
         if (curCatDist <= 1 && catDist >= 2) score += 26;
         if (curAvoidDist >= 90 && nextAvoidDist < 20) score += 30;
         if (act.cardType === 'hole' && mouse.hasCheese && catDist >= 2) score += 18;
         if (act.cardType === 'sprint' && persona === 'rush' && effDist <= curAvoidDist - 2) score += 9;
       }
 
-      // Controlled randomness by difficulty
       const noise = diff === 'easy' ? 16 : diff === 'normal' ? 4.5 : 1.2;
       score += Math.random() * noise;
 
@@ -290,9 +274,10 @@ function createAIEngine({ GRAPH, NODES, EDGES, NODE_ADJ, EDGE_ADJ, RED_EDGES, QU
     return bestAction;
   }
 
-  // ==================== 3. CAT BELIEF MAP (FAIR PUBLIC-INFO DEDUCTION) ====================
+  // ==================== 3. CAT BELIEF MAP (TEMPORAL + STOLEN-CHEESE-AWARE) ====================
   function computeCatBelief(engine) {
     const state = engine.state;
+    const stepNow = state.roundStep || state.turn || 1;
     const belief = {};
     for (const nid of ALL_NODE_IDS) belief[nid] = 1.0;
 
@@ -300,91 +285,128 @@ function createAIEngine({ GRAPH, NODES, EDGES, NODE_ADJ, EDGE_ADJ, RED_EDGES, QU
     const curRoundChecks = (state.catCheckedNodes || []).filter(c => (c.round || 1) === state.round);
     for (const chk of curRoundChecks) {
       if (!chk.hit) {
-        const age = Math.max(0, state.turn - (chk.turn || state.turn));
-        // Freshly checked empty node is very unlikely to have a mouse right now
-        belief[chk.nodeId] *= age === 0 ? 0.05 : age === 1 ? 0.18 : 0.45;
+        const chkStep = chk.step || chk.turn || stepNow;
+        const age = Math.max(0, stepNow - chkStep);
+        belief[chk.nodeId] *= age === 0 ? 0.04 : age === 1 ? 0.16 : 0.45;
       }
     }
 
-    // 2. Card usage expands uncertainty radius slightly (+1 hop on recent turns)
+    // 2. Card usage expands uncertainty radius slightly
     const recentCardUsed = Boolean(
       (state.specialTrackMarks?.[state.turn]?.length) ||
       (state.specialTrackMarks?.[state.turn - 1]?.length)
     );
     const radiusBoost = recentCardUsed ? 1 : 0;
 
-    // 3. Discovered footprints in current round (strongest clue!)
-    const hitChecks = curRoundChecks.filter(c => c.hit);
-    const clues = state.cluesCurrent || [];
-    if (clues.length > 0) {
-      // Prioritize most recently discovered footprint
-      const recentHits = hitChecks.slice(-3);
-      const clueTargets = recentHits.length
-        ? recentHits.map(h => ({ nodeId: h.nodeId, age: Math.max(0, state.turn - (h.turn || state.turn)) }))
-        : clues.slice(-3).map(nid => ({ nodeId: nid, age: 1 }));
-
-      for (const { nodeId: clueNode, age } of clueTargets) {
-        const expectedDist = Math.min(5, Math.max(1, age + 1 + radiusBoost));
-        for (const nid of ALL_NODE_IDS) {
-          const d = NODE_DIST[clueNode]?.[nid] ?? 99;
-          if (d === expectedDist) belief[nid] += 18;
-          else if (Math.abs(d - expectedDist) === 1 && d >= 1) belief[nid] += 11;
-          else if (d <= expectedDist + 1 && d >= 1) belief[nid] += 5;
-        }
-      }
-    }
-
-    // 4. Publicly announced stolen cheese quadrants -> mouse is heading from that quadrant to an available burrow!
+    // 3. Stolen cheese announcements (strongest real-time location signal!)
     const availHoles = HOLES.filter(h => !(state.usedHolesThisRound || []).includes(h));
     const stolenQuads = state.stolenQuadsThisRound || [];
+    const latestStealStep = stolenQuads.length
+      ? Math.max(...stolenQuads.map(sq => sq.step || sq.turn || 1))
+      : 0;
+
     for (const sq of stolenQuads) {
+      const sqStep = sq.step || sq.turn || stepNow;
+      const age = Math.max(0, stepNow - sqStep);
       const quadHole = QUAD_HOLE[sq.quad];
-      const age = Math.max(0, state.turn - (sq.turn || state.turn));
+      // White nodes in sq.quad are where the mouse just stood at sqStep!
+      const quadWhites = GRAPH.nodes.filter(n => n.q === sq.quad && n.type === 'white');
+      const decay = age <= 1 ? 1.0 : age <= 3 ? 0.72 : 0.4;
+
       for (const nid of ALL_NODE_IDS) {
-        if (NODES[nid].q === sq.quad) {
-          belief[nid] += age <= 2 ? 7 : 3.5;
+        // Distance from nearest white node in the stolen quadrant
+        let minWhiteD = 12;
+        for (const wn of quadWhites) {
+          const d = NODE_DIST[wn.id]?.[nid] ?? 12;
+          if (d < minWhiteD) minWhiteD = d;
         }
-        // Boost choke points near available burrows (especially the stolen quadrant's burrow)
+        // Mouse moves ~1 node per step (or 2 with sprint) after stealing
+        if (age === 0 && minWhiteD === 0) {
+          belief[nid] += 20;
+        } else if (minWhiteD >= Math.max(1, age) && minWhiteD <= age + 2 + radiusBoost) {
+          belief[nid] += 13 * decay;
+        } else if (NODES[nid].q === sq.quad && age <= 2) {
+          belief[nid] += 7 * decay;
+        }
+
+        // Escape choke points near available burrows (especially the stolen quadrant's burrow)
         for (const h of availHoles) {
           const dh = NODE_DIST[nid]?.[h] ?? 99;
-          if (dh <= 3) {
-            const mult = h === quadHole ? 1.6 : 1.0;
-            belief[nid] += (4 - dh) * 3.8 * mult;
+          if (dh >= 1 && dh <= 3) {
+            const mult = h === quadHole ? 1.5 : 1.0;
+            belief[nid] += (4 - dh) * 3.4 * mult * decay;
           }
         }
       }
     }
 
-    // 5. Bell alert node (if triggered recently)
-    if (state.lastBellAlert && state.lastBellAlert.round === state.round) {
-      const age = Math.max(0, state.turn - state.lastBellAlert.turn);
-      if (age <= 2) {
-        const bn = state.lastBellAlert.nodeId;
+    // 4. Discovered footprints in current round:
+    //    CRITICAL: A footprint only proves the mouse passed there at SOME turn <= hitStep (often Turn 1 start!).
+    //    So the footprint node itself gets REDUCED current-presence score, and stale clues before a recent cheese theft decay!
+    const hitChecks = curRoundChecks.filter(c => c.hit);
+    let hasFreshSignal = stolenQuads.some(sq => (stepNow - (sq.step || sq.turn || 1)) <= 1);
+
+    if (hitChecks.length > 0) {
+      const recentHits = hitChecks.slice(-3);
+      for (const hc of recentHits) {
+        const clueNode = hc.nodeId;
+        const hitStep = hc.step || hc.turn || stepNow;
+        const age = Math.max(0, stepNow - hitStep);
+        if (age <= 1) hasFreshSignal = true;
+
+        // If cheese was stolen AFTER this footprint was found, this footprint is likely old trail -> decay heavily
+        const staleMult = (latestStealStep > hitStep) ? 0.35 : (age === 0 ? 1.0 : age === 1 ? 0.72 : 0.42);
+
+        // Mouse cannot stay on the same spot; if age >= 1, it is NOT sitting on clueNode!
+        if (age >= 1) {
+          belief[clueNode] *= 0.25;
+        }
+
+        // Project outward 1..3 hops (do NOT concentrate on clueNode itself!)
+        const minRing = age === 0 ? 1 : Math.min(3, age);
+        const maxRing = Math.min(5, minRing + 2 + radiusBoost);
         for (const nid of ALL_NODE_IDS) {
-          const d = NODE_DIST[bn]?.[nid] ?? 99;
-          if (d === age + 1) belief[nid] += 22;
-          else if (d <= age + 2) belief[nid] += 10;
+          const d = NODE_DIST[clueNode]?.[nid] ?? 99;
+          if (d >= minRing && d <= maxRing) {
+            belief[nid] += (11 - d * 1.3) * staleMult;
+          }
         }
       }
     }
 
-    // Exclude already-used burrows
+    // 5. Bell alert node (exact real-time trigger!)
+    let freshBellNode = null;
+    if (state.lastBellAlert && state.lastBellAlert.round === state.round) {
+      const bellStep = state.lastBellAlert.step || state.lastBellAlert.turn || stepNow;
+      const age = Math.max(0, stepNow - bellStep);
+      if (age <= 2) {
+        hasFreshSignal = true;
+        const bn = state.lastBellAlert.nodeId;
+        if (age <= 1) freshBellNode = bn;
+        for (const nid of ALL_NODE_IDS) {
+          const d = NODE_DIST[bn]?.[nid] ?? 99;
+          if (d === age + 1) belief[nid] += 22;
+          else if (d >= 1 && d <= age + 2) belief[nid] += 10;
+        }
+      }
+    }
+
     for (const uh of state.usedHolesThisRound || []) {
       belief[uh] = 0.01;
     }
 
-    return belief;
+    return { belief, hasFreshSignal, freshBellNode, checkedEmptySet: new Set(curRoundChecks.filter(c => !c.hit).map(c => c.nodeId)) };
   }
 
   // ==================== 4. CAT TURN AI (SPREAD + DEDUCTION + AUGMENTS + PERSONAS) ====================
-  function tryUseCatAugment(engine, cat, belief) {
+  function tryUseCatAugment(engine, cat, beliefInfo) {
     const diff = engine.state.aiDifficulty || 'normal';
     if (diff === 'easy') return false;
 
+    const { belief, hasFreshSignal } = beliefInfo;
     const state = engine.state;
     const availHoles = HOLES.filter(h => !(state.usedHolesThisRound || []).includes(h));
 
-    // Find hottest belief node overall
     let hotNode = ALL_NODE_IDS[0];
     let hotVal = -1;
     for (const nid of ALL_NODE_IDS) {
@@ -397,7 +419,7 @@ function createAIEngine({ GRAPH, NODES, EDGES, NODE_ADJ, EDGE_ADJ, RED_EDGES, QU
       const freeRed = RED_EDGES.find(eid => !occ.has(eid));
       if (freeRed !== undefined) {
         engine.catAction({ catId: cat.id, ability: { cardId: 'gold_4', edgeId: freeRed } });
-        return false; // Cat can still act this turn after spawning clone
+        return false;
       }
     }
 
@@ -410,15 +432,14 @@ function createAIEngine({ GRAPH, NODES, EDGES, NODE_ADJ, EDGE_ADJ, RED_EDGES, QU
         if (nbrs.length) targetBell = nbrs[0];
       }
       engine.catAction({ catId: cat.id, ability: { cardId: 'bronze_3', nodeId: targetBell } });
-      return false; // Cat still moves/searches after placing bell
+      return false;
     }
 
     // 3) silver_2 (넌 못 지나간다.): block key choke point near burrow once cheese is stolen or hot clue found
     if (engine.catHasCard(cat, 'silver_2') && (!state.blockedNode || state.blockedNodeRound !== state.round)) {
-      if ((state.stolenQuadsThisRound || []).length > 0 || hotVal >= 12) {
+      if ((state.stolenQuadsThisRound || []).length > 0 || hotVal >= 14) {
         let blockTarget = hotNode;
         if (availHoles.length) {
-          // Pick a node 1 step from the hottest available burrow
           let bestH = availHoles[0], bestHS = -1;
           for (const h of availHoles) {
             const nbrs = (NODE_ADJ[h] || []).map(x => x.to);
@@ -436,11 +457,11 @@ function createAIEngine({ GRAPH, NODES, EDGES, NODE_ADJ, EDGE_ADJ, RED_EDGES, QU
       }
     }
 
-    // 4) bronze_1 (합류는 기본 소양): rally to ally near hot clue if far away (consumes turn)
-    if (engine.catHasCard(cat, 'bronze_1') && !cat.usedOnce.bronze_1 && hotVal >= 16) {
+    // 4) bronze_1 (합류는 기본 소양): ONLY rally when there is a FRESH high-confidence signal far away (never on old clues!)
+    if (engine.catHasCard(cat, 'bronze_1') && !cat.usedOnce.bronze_1 && hasFreshSignal && hotVal >= 22) {
       const myAdj = engine.getCatAdjacentNodes(cat.edgeId, false);
       const myDist = Math.min(...myAdj.map(n => NODE_DIST[n]?.[hotNode] ?? 99));
-      if (myDist >= 4) {
+      if (myDist >= 5) {
         const occ = engine.getCatOccupiedEdges();
         let bestAllyEdge = null;
         let bestAllyDist = myDist - 2;
@@ -455,17 +476,17 @@ function createAIEngine({ GRAPH, NODES, EDGES, NODE_ADJ, EDGE_ADJ, RED_EDGES, QU
         }
         if (bestAllyEdge !== null) {
           const r = engine.catAction({ catId: cat.id, ability: { cardId: 'bronze_1', edgeId: bestAllyEdge } });
-          if (r.ok) return true; // Turn finished
+          if (r.ok) return true;
         }
       }
     }
 
-    // 5) bronze_5 (니가 와): summon distant ally when this cat is right next to a hot clue (consumes turn)
-    if (engine.catHasCard(cat, 'bronze_5') && !cat.usedOnce.bronze_5 && hotVal >= 18) {
+    // 5) bronze_5 (니가 와): ONLY summon distant ally when a FRESH signal is right next to this cat
+    if (engine.catHasCard(cat, 'bronze_5') && !cat.usedOnce.bronze_5 && hasFreshSignal && hotVal >= 24) {
       const myAdj = engine.getCatAdjacentNodes(cat.edgeId, false);
       const myDist = Math.min(...myAdj.map(n => NODE_DIST[n]?.[hotNode] ?? 99));
       if (myDist <= 2) {
-        let farthestAlly = null, maxD = 3;
+        let farthestAlly = null, maxD = 4;
         for (const o of state.cats) {
           if (o.id === cat.id || o.edgeId === null) continue;
           const oAdj = engine.getCatAdjacentNodes(o.edgeId, false);
@@ -474,7 +495,7 @@ function createAIEngine({ GRAPH, NODES, EDGES, NODE_ADJ, EDGE_ADJ, RED_EDGES, QU
         }
         if (farthestAlly) {
           const r = engine.catAction({ catId: cat.id, ability: { cardId: 'bronze_5', targetCatId: farthestAlly.id } });
-          if (r.ok) return true; // Turn finished
+          if (r.ok) return true;
         }
       }
     }
@@ -484,30 +505,22 @@ function createAIEngine({ GRAPH, NODES, EDGES, NODE_ADJ, EDGE_ADJ, RED_EDGES, QU
 
   function executeCatTurn(engine, cat) {
     const diff = engine.state.aiDifficulty || 'normal';
-    const persona = cat.aiPersona || 'bold_search'; // 'bold_search' | 'careful_search' | 'bold_capture'
+    const persona = cat.aiPersona || 'bold_search';
     const state = engine.state;
-    const belief = computeCatBelief(engine);
+    const beliefInfo = computeCatBelief(engine);
+    const { belief, hasFreshSignal, freshBellNode, checkedEmptySet } = beliefInfo;
 
-    // Try strategic augment first
-    if (tryUseCatAugment(engine, cat, belief)) return true;
+    if (tryUseCatAugment(engine, cat, beliefInfo)) return true;
 
     const reach = engine.getCatReachableEdges(cat.id, false);
     if (!reach.length) return false;
 
-    const checkedEmptySet = new Set(
-      (state.catCheckedNodes || [])
-        .filter(c => (c.round || 1) === state.round && !c.hit)
-        .map(c => c.nodeId)
-    );
-
-    // Find hottest belief node for chasing
     let hotNode = ALL_NODE_IDS[0];
     let hotVal = -1;
     for (const nid of ALL_NODE_IDS) {
       if (belief[nid] > hotVal) { hotVal = belief[nid]; hotNode = nid; }
     }
 
-    // Assign each cat a preferred quadrant to spread out fast in early game (avoid clumping!)
     const preferredQuad = (cat.id + (state.round - 1)) % 4;
     const otherCats = state.cats.filter(o => o.id !== cat.id && o.edgeId !== null);
 
@@ -516,10 +529,9 @@ function createAIEngine({ GRAPH, NODES, EDGES, NODE_ADJ, EDGE_ADJ, RED_EDGES, QU
 
     for (const eid of reach) {
       const adj = engine.getCatAdjacentNodes(eid, false);
-      const q = engine.getEdgeQuadrant(eid);
+      const myQs = new Set(engine.getEdgeQuadrants(eid));
       let score = 0;
 
-      // 1. Belief score of adjacent nodes (highest value = best capture/search spot)
       let maxAdjBelief = 0;
       let sumAdjBelief = 0;
       let unsearchedCount = 0;
@@ -530,33 +542,29 @@ function createAIEngine({ GRAPH, NODES, EDGES, NODE_ADJ, EDGE_ADJ, RED_EDGES, QU
         if (!checkedEmptySet.has(nid)) unsearchedCount++;
       }
       score += sumAdjBelief * (persona === 'careful_search' ? 2.4 : 2.0);
-      score += maxAdjBelief * (persona === 'bold_capture' ? 2.5 : 1.0);
+      score += maxAdjBelief * (persona === 'bold_capture' ? 2.2 : 1.0);
       score += unsearchedCount * (persona === 'careful_search' ? 6.5 : 3.5);
 
-      // 2. Chase distance toward hottest belief node (when clues/stolen cheese exist)
-      if (hotVal > 2.5) {
+      if (hotVal > 3.5) {
         const distToHot = Math.min(...adj.map(n => NODE_DIST[n]?.[hotNode] ?? 20));
-        score -= distToHot * (persona === 'bold_search' ? 4.8 : 3.6);
+        score -= distToHot * (persona === 'bold_search' ? 4.5 : 3.4);
       } else {
-        // Early game (no clues yet): spread out rapidly into 4 directions!
         const distFromCenter = Math.max(...adj.map(n => minDistToCenter(n)));
         score += distFromCenter * (persona === 'bold_search' ? 4.5 : 3.0);
-        if (q === preferredQuad) score += 9.0;
+        if (myQs.has(preferredQuad)) score += 9.0;
       }
 
-      // 3. Anti-clumping with teammate cats (unless converging on a very hot clue!)
-      const isConverging = hotVal >= 16;
+      // Maintain healthy team spread (only relax slightly on strong fresh signal, never clump tightly!)
+      const minSpreadPx = hasFreshSignal ? 130 : 185;
       for (const oc of otherCats) {
         const ocPos = EDGES[oc.edgeId];
         const ePos = EDGES[eid];
         if (ocPos && ePos) {
           const pxDist = Math.hypot(ocPos.x - ePos.x, ocPos.y - ePos.y);
-          if (!isConverging && pxDist < 170) {
-            score -= (170 - pxDist) * 0.08;
+          if (pxDist < minSpreadPx) {
+            score -= (minSpreadPx - pxDist) * 0.1;
           }
-          // Penalty for bronze_4 (고양이는 외롭지 않아) when sharing any quadrant (including boundary edges)
           if (engine.catHasCard(cat, 'bronze_4')) {
-            const myQs = new Set(engine.getEdgeQuadrants(eid));
             if (engine.getEdgeQuadrants(oc.edgeId).some(oq => myQs.has(oq))) {
               score -= 6;
             }
@@ -564,10 +572,8 @@ function createAIEngine({ GRAPH, NODES, EDGES, NODE_ADJ, EDGE_ADJ, RED_EDGES, QU
         }
       }
 
-      // 4. Slight penalty for staying in place if no hot clue adjacent
-      if (eid === cat.edgeId && maxAdjBelief < 10) score -= 5;
+      if (eid === cat.edgeId && maxAdjBelief < 12) score -= 5;
 
-      // Difficulty noise
       const noise = diff === 'easy' ? 18 : diff === 'normal' ? 4.0 : 0.8;
       score += Math.random() * noise;
 
@@ -577,36 +583,35 @@ function createAIEngine({ GRAPH, NODES, EDGES, NODE_ADJ, EDGE_ADJ, RED_EDGES, QU
       }
     }
 
-    // Check if 3-step extra move (silver_1) was used -> cannot capture this turn
     const usedExtraMove = engine.catHasCard(cat, 'silver_1') &&
       bestEdge !== cat.edgeId &&
       engine.getEdgeDistance(cat.edgeId, bestEdge, 3) > 2;
 
-    // Decide Capture vs Search!
     const adjBest = engine.getCatAdjacentNodes(bestEdge, false);
     adjBest.sort((a, b) => (belief[b] || 0) - (belief[a] || 0));
     const topNode = adjBest[0];
     const topBelief = belief[topNode] || 0;
 
-    // Thresholds tuned by persona & difficulty (remember: 1 capture = instant win!)
-    let capThreshold = persona === 'bold_capture' ? 15 : persona === 'bold_search' ? 21 : 26;
-    if (diff === 'easy') capThreshold += 10;
-    else if (diff === 'hard') capThreshold -= 3;
+    // Disciplined Capture: never spam capture on weak/stale clues!
+    // Require high belief + (not already checked empty this turn) + either fresh bell alert or high confidence threshold
+    let capThreshold = persona === 'bold_capture' ? 25 : persona === 'bold_search' ? 29 : 34;
+    if (diff === 'easy') capThreshold += 8;
+    else if (diff === 'hard') capThreshold -= 2;
 
-    // Also boost capture desire when near an available burrow with a stolen cheese
+    const isBellNeighbor = freshBellNode !== null && (NODE_DIST[freshBellNode]?.[topNode] ?? 99) <= 1;
     const nearBurrowHot = HOLES.includes(topNode) &&
       !(state.usedHolesThisRound || []).includes(topNode) &&
       (state.stolenQuadsThisRound || []).length > 0 &&
-      topBelief >= 12;
+      topBelief >= 18;
 
-    if (!usedExtraMove && (topBelief >= capThreshold || nearBurrowHot)) {
+    const canCapture = !usedExtraMove && !checkedEmptySet.has(topNode) && (isBellNeighbor || nearBurrowHot || topBelief >= capThreshold);
+
+    if (canCapture) {
       const res = engine.catAction({ catId: cat.id, edgeId: bestEdge, actionType: 'capture', targetNodes: [topNode] });
       if (res.ok) return true;
     }
 
-    // Otherwise execute smart search (ordered by highest belief first!)
     const searchTargets = adjBest.slice();
-    // If bronze_4 (고양이는 외롭지 않아) applies at target edge, append 1 best extra adjacent node!
     if (engine.catHasLonelyBonus(cat, bestEdge)) {
       const baseSet = new Set(searchTargets);
       const extraPool = [];
@@ -636,16 +641,16 @@ function createAIEngine({ GRAPH, NODES, EDGES, NODE_ADJ, EDGE_ADJ, RED_EDGES, QU
 
     const persona = cat.aiPersona || 'bold_search';
     const cardWeights = {
-      silver_1: persona === 'bold_search' ? 10 : 8, // 날쌘 걸음
-      silver_2: persona === 'bold_capture' ? 10 : 8, // 넌 못 지나간다.
-      silver_3: 9,  // 양보단 질
-      silver_4: 7,  // 질보단 양
-      silver_5: 6,  // 실패는 두렵지않아
-      gold_1: 8,    // 라면 먹는 중
-      gold_2: 10,   // 제트 팩 장착!
-      gold_3: 7,    // 질보단 양 II
-      gold_4: 10,   // 금지된 인술
-      gold_5: 8,    // 카피닌묘
+      silver_1: persona === 'bold_search' ? 10 : 8,
+      silver_2: persona === 'bold_capture' ? 10 : 8,
+      silver_3: 9,
+      silver_4: 7,
+      silver_5: 6,
+      gold_1: 8,
+      gold_2: 10,
+      gold_3: 7,
+      gold_4: 10,
+      gold_5: 8,
     };
 
     let bestIdx = 0, bestS = -1e9;

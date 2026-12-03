@@ -106,6 +106,7 @@ class GameEngine {
       lastBellAlert: null,
       round: 1,
       turn: 1,
+      roundStep: 1,
       phase: 'SETUP_CHEESE', // SETUP_CHEESE, SETUP_MICE, SETUP_CATS, MOUSE_TURN, CAT_TURN, DRAFT, GAME_OVER
       winner: null,
       winReason: '',
@@ -132,6 +133,8 @@ class GameEngine {
         stolenQuad: null,
         allowedStartQuad: null,
         movedThisTurn: false,
+        readyThisTurn: false,
+        autoReady: false,
         pendingPos: null,
         pendingCard: null,
         cards: { sprint: 2, wall: 1, hole: 1 },
@@ -464,9 +467,19 @@ class GameEngine {
     this.state.phase = 'MOUSE_TURN';
     this.state.mice.forEach(m => {
       m.movedThisTurn = m.delivered;
+      m.readyThisTurn = m.delivered;
       m.pendingPos = null;
       m.pendingCard = null;
     });
+  }
+
+  tryAutoAdvanceMouseTurn() {
+    if (this.state.phase !== 'MOUSE_TURN') return false;
+    if (this.state.mice.every(m => m.delivered || (m.movedThisTurn && m.readyThisTurn))) {
+      this.confirmMouseTurn();
+      return true;
+    }
+    return false;
   }
 
   stageMouseMove(mouseId, nodeId, cardType = null) {
@@ -478,13 +491,36 @@ class GameEngine {
     m.pendingPos = nodeId;
     m.pendingCard = cardType;
     m.movedThisTurn = true;
+    m.readyThisTurn = Boolean(m.autoReady);
+    this.tryAutoAdvanceMouseTurn();
+    return { ok: true };
+  }
+
+  setMouseReady(mouseId, ready = true) {
+    if (this.state.phase !== 'MOUSE_TURN') return { error: '생쥐 팀 턴이 아닙니다.' };
+    const m = this.state.mice[mouseId];
+    if (!m || m.delivered) return { error: '이미 배달 완료한 생쥐입니다.' };
+    if (ready && !m.movedThisTurn) return { error: '먼저 이동할 칸을 선택하세요.' };
+    m.readyThisTurn = Boolean(ready);
+    this.tryAutoAdvanceMouseTurn();
+    return { ok: true };
+  }
+
+  setMouseAutoReady(mouseId, autoReady = true) {
+    const m = this.state.mice[mouseId];
+    if (!m) return { error: '유효하지 않은 생쥐입니다.' };
+    m.autoReady = Boolean(autoReady);
+    if (this.state.phase === 'MOUSE_TURN' && !m.delivered && m.autoReady && m.movedThisTurn && !m.readyThisTurn) {
+      m.readyThisTurn = true;
+      this.tryAutoAdvanceMouseTurn();
+    }
     return { ok: true };
   }
 
   confirmMouseTurn() {
     if (this.state.phase !== 'MOUSE_TURN') return { error: '생쥐 팀 턴이 아닙니다.' };
-    if (this.state.mice.some(m => !m.delivered && !m.movedThisTurn)) {
-      return { error: '활동 중인 모든 생쥐의 이동을 선택하세요.' };
+    if (this.state.mice.some(m => !m.delivered && (!m.movedThisTurn || !m.readyThisTurn))) {
+      return { error: '모든 생쥐가 이동 선택 및 준비 완료를 해야 다음 단계로 넘어갑니다.' };
     }
     this.state.mice.forEach(m => {
       if (m.delivered || m.pendingPos === null) return;
@@ -510,7 +546,7 @@ class GameEngine {
       m.log.push(`${this.state.turn}턴: #${prev} → #${m.pos}${cardNote}`);
 
       if (this.state.bellNode && m.pos === this.state.bellNode) {
-        this.state.lastBellAlert = { nodeId: m.pos, round: this.state.round, turn: this.state.turn };
+        this.state.lastBellAlert = { nodeId: m.pos, round: this.state.round, turn: this.state.turn, step: this.state.roundStep };
         this.addLog(`🔔 [쥐목에 방울 달기] 발동! 생쥐가 #${this.state.bellNode}번 칸을 지났습니다!`);
       }
 
@@ -519,7 +555,7 @@ class GameEngine {
         ch.stolenBy = m.id;
         m.hasCheese = true;
         m.stolenQuad = ch.quad;
-        this.state.stolenQuadsThisRound.push({ quad: ch.quad, turn: this.state.turn });
+        this.state.stolenQuadsThisRound.push({ quad: ch.quad, turn: this.state.turn, step: this.state.roundStep });
         const prevTurn = this.state.turn;
         this.state.turn = Math.max(1, this.state.turn - 3);
         const qLabel = QUAD_LETTERS[ch.quad] || '?';
@@ -711,7 +747,7 @@ class GameEngine {
 
       const activeTrails = new Set();
       this.state.mice.forEach(m => { if (!m.delivered) m.trail.forEach(t => activeTrails.add(t)); });
-      this.state.catCheckedNodes.push({ nodeId: nid, hit: activeTrails.has(nid), by: actorName, catId: isClone ? -1 : catId, round: this.state.round, turn: this.state.turn });
+      this.state.catCheckedNodes.push({ nodeId: nid, hit: activeTrails.has(nid), by: actorName, catId: isClone ? -1 : catId, round: this.state.round, turn: this.state.turn, step: this.state.roundStep });
       if (activeTrails.has(nid)) {
         if (!this.state.cluesCurrent.includes(nid) && this.state.cluesCurrent.length + this.state.cluesPast.length < 25) {
           this.state.cluesCurrent.push(nid);
@@ -753,7 +789,7 @@ class GameEngine {
       const checked = [];
       for (const nid of validTargets) {
         checked.push(nid);
-        this.state.catCheckedNodes.push({ nodeId: nid, hit: activeTrails.has(nid), by: actorName, catId: isClone ? -1 : catId, round: this.state.round, turn: this.state.turn });
+        this.state.catCheckedNodes.push({ nodeId: nid, hit: activeTrails.has(nid), by: actorName, catId: isClone ? -1 : catId, round: this.state.round, turn: this.state.turn, step: this.state.roundStep });
         if (activeTrails.has(nid)) {
           hitNode = nid;
           if (!this.state.cluesCurrent.includes(nid) && this.state.cluesCurrent.length + this.state.cluesPast.length < 25) {
@@ -819,6 +855,7 @@ class GameEngine {
         this.recordFrame(`⏰ ${this.state.winReason}`);
       } else {
         this.state.turn++;
+        this.state.roundStep++;
         this.startMouseTurn();
       }
     }
@@ -916,6 +953,7 @@ class GameEngine {
     // Advance to next round
     this.state.round++;
     this.state.turn = 1;
+    this.state.roundStep = 1;
     this.state.cluesPast = Array.from(new Set([...this.state.cluesPast, ...this.state.cluesCurrent]));
     this.state.cluesCurrent = [];
     // Keep catCheckedNodes across all rounds so full-game detection history is preserved
@@ -969,9 +1007,9 @@ class GameEngine {
     if (this.state.phase === 'SETUP_MICE') return Boolean(this.state.mice[this.state.setupMouseIdx]?.isAI);
     if (this.state.phase === 'SETUP_CATS') return Boolean(this.state.cats[this.state.setupCatIdx]?.isAI);
     if (this.state.phase === 'MOUSE_TURN') {
-      const anyAIUnmoved = this.state.mice.some(m => m.isAI && !m.delivered && !m.movedThisTurn);
-      const allHumansDone = this.state.mice.every(m => m.isAI || m.delivered);
-      return anyAIUnmoved || (allHumansDone && this.state.mice.every(m => m.delivered || m.movedThisTurn));
+      const anyAIUnmoved = this.state.mice.some(m => m.isAI && !m.delivered && (!m.movedThisTurn || !m.readyThisTurn));
+      const allReady = this.state.mice.every(m => m.delivered || (m.movedThisTurn && m.readyThisTurn));
+      return anyAIUnmoved || allReady;
     }
     if (this.state.phase === 'CAT_TURN') {
       const humansRemaining = this.state.cats.some(c => !c.isAI && !c.actedThisTurn);
@@ -1007,16 +1045,17 @@ class GameEngine {
       return true;
     }
     if (this.state.phase === 'MOUSE_TURN') {
-      const aiMouse = this.state.mice.find(m => m.isAI && !m.delivered && !m.movedThisTurn);
+      const aiMouse = this.state.mice.find(m => m.isAI && !m.delivered && (!m.movedThisTurn || !m.readyThisTurn));
       if (aiMouse) {
         const chosen = AI.chooseMouseMove(this, aiMouse);
         aiMouse.pendingPos = chosen.nodeId;
         aiMouse.pendingCard = chosen.cardType || null;
         aiMouse.movedThisTurn = true;
+        aiMouse.readyThisTurn = true;
+        this.tryAutoAdvanceMouseTurn();
         return true;
       }
-      if (this.state.mice.every(m => m.delivered || m.movedThisTurn)) {
-        this.confirmMouseTurn();
+      if (this.tryAutoAdvanceMouseTurn()) {
         return true;
       }
       return false;
@@ -1079,6 +1118,8 @@ class GameEngine {
         hasCheese: m.hasCheese,
         delivered: m.delivered,
         movedThisTurn: m.movedThisTurn,
+        readyThisTurn: m.readyThisTurn,
+        autoReady: showSecrets ? Boolean(m.autoReady) : false,
         usedCardCount: 4 - ((m.cards.sprint || 0) + (m.cards.wall || 0) + (m.cards.hole || 0)),
         totalCardCount: 4
         // pos, trail, log, pendingPos, cards (types) are COMPLETELY OMITTED for Cats!

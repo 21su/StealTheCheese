@@ -31,7 +31,7 @@ let localUI = {
   controllingClone: false,
   draftCardIdx: null,
   sideDrawerOpen: false,
-  catChecksEnabled: true,
+  showBoardCheckCircles: true,
   catChecksFilter: 'all',
   replayActive: false,
   replayIdx: 0,
@@ -450,12 +450,19 @@ function renderCatChecksPanel(game) {
   const cnt = document.getElementById('catChecksCount');
   const toggleBtn = document.getElementById('btnToggleCatChecks');
   if (!list || !cnt) return;
-  const enabled = localUI.catChecksEnabled !== false;
+  const boardCirclesOn = Boolean(game.showCatChecks) && localUI.showBoardCheckCircles !== false;
   if (toggleBtn) {
-    toggleBtn.textContent = enabled ? 'ON' : 'OFF';
-    toggleBtn.className = enabled
-      ? 'px-2.5 py-0.5 rounded-full text-[11px] font-extrabold bg-emerald-500/25 hover:bg-emerald-500/35 border border-emerald-400/70 text-emerald-200 transition'
-      : 'px-2.5 py-0.5 rounded-full text-[11px] font-extrabold bg-stone-800 hover:bg-stone-700 border border-stone-600 text-stone-400 transition';
+    if (!game.showCatChecks) {
+      toggleBtn.textContent = '방 설정 OFF';
+      toggleBtn.disabled = true;
+      toggleBtn.className = 'px-2 py-0.5 rounded-full text-[10px] font-bold bg-stone-900 border border-stone-700 text-stone-500 cursor-not-allowed shrink-0 whitespace-nowrap';
+    } else {
+      toggleBtn.disabled = false;
+      toggleBtn.textContent = localUI.showBoardCheckCircles ? '보드 원 ON' : '보드 원 OFF';
+      toggleBtn.className = localUI.showBoardCheckCircles
+        ? 'px-2.5 py-0.5 rounded-full text-[10px] font-extrabold bg-emerald-500/25 hover:bg-emerald-500/35 border border-emerald-400/70 text-emerald-200 transition shrink-0 whitespace-nowrap'
+        : 'px-2.5 py-0.5 rounded-full text-[10px] font-extrabold bg-stone-800 hover:bg-stone-700 border border-stone-600 text-stone-400 transition shrink-0 whitespace-nowrap';
+    }
   }
 
   const rawItems = game.catCheckedNodes || [];
@@ -476,13 +483,6 @@ function renderCatChecksPanel(game) {
   const catTabs = (game.cats || []).map(c => ({ key: `cat_${c.id}`, label: getCatDisplayName(c) }));
   if (game.cloneCat?.active || newestFirst.some(it => it.catId === -1)) {
     catTabs.push({ key: 'clone', label: '분신 고양이' });
-  }
-
-  if (!enabled) {
-    cnt.textContent = '사용 안 함 (OFF)';
-    list.classList.add('hidden');
-    if (filterBar) filterBar.classList.add('hidden');
-    return;
   }
   list.classList.remove('hidden');
   if (filterBar) {
@@ -505,7 +505,7 @@ function renderCatChecksPanel(game) {
     : newestFirst.filter(it => getCheckKey(it) === localUI.catChecksFilter);
 
   const filterLabel = localUI.catChecksFilter === 'all' ? '전체' : getCheckLabel(localUI.catChecksFilter);
-  cnt.textContent = `${filterLabel} ${filtered.length}건${game.showCatChecks ? ' · 보드 원 ON' : ''}`;
+  cnt.textContent = `${filterLabel} ${filtered.length}건`;
   if (!filtered.length) {
     list.innerHTML = '<div class="text-stone-500 py-1">아직 탐지한 칸이 없습니다.</div>';
     return;
@@ -545,11 +545,10 @@ window.setCatChecksFilter = key => {
   if (roomState?.game) renderCatChecksPanel(roomState.game);
 };
 document.getElementById('btnToggleCatChecks')?.addEventListener('click', () => {
-  localUI.catChecksEnabled = !localUI.catChecksEnabled;
-  if (roomState?.game) {
-    renderCatChecksPanel(roomState.game);
-    drawBoard();
-  }
+  if (!roomState?.game?.showCatChecks) return;
+  localUI.showBoardCheckCircles = !localUI.showBoardCheckCircles;
+  renderCatChecksPanel(roomState.game);
+  drawBoard();
 });
 
 // === FULL-GAME REPLAY PLAYER (Speed Control + Turn-Based Count + Fast Mid-Turn Sub-Actions) ===
@@ -1072,32 +1071,44 @@ function renderControls(game, me) {
           </div>`).join('')}
       </div>`;
   } else if (game.phase === 'MOUSE_TURN') {
-    inst.textContent = me.team === 'mouse' ? '파란색 하이라이트 칸을 클릭해 이동하거나 특수 카드를 사용한 뒤 [턴 확정]을 누르세요.' : '생쥐 팀이 비밀리에 이동 경로를 기록 중입니다...';
+    inst.textContent = me.team === 'mouse' ? '파란색 하이라이트 칸으로 이동 후 각자 [준비 완료]를 누르세요 (둘 다 준비되면 자동 진행).' : '생쥐 팀이 비밀리에 이동 경로를 기록 중입니다...';
     if (me.team !== 'mouse') {
       el.innerHTML = `<div class="text-xs text-stone-400 py-4 text-center">생쥐 팀의 이동을 기다리는 중...</div>`;
       return;
     }
-    const allMoved = game.mice.every(m => m.delivered || m.movedThisTurn);
     const activeM = game.mice[localUI.selectedMouseId];
+    const readyCount = game.mice.filter(m => m.delivered || (m.movedThisTurn && m.readyThisTurn)).length;
     const mCards = CARD_META?.MOUSE_CARDS || [
       { id: 'sprint', imgKey: 'mouse_card_sprint', name: '질주', desc: '2칸 연속 이동 (고양이 무시)' },
       { id: 'wall', imgKey: 'mouse_card_wall', name: '담 넘기', desc: '같은 건물 블록 건너편 이동' },
       { id: 'hole', imgKey: 'mouse_card_hole', name: '쥐구멍 이동', desc: '맞은편 쥐구멍으로 이동' }
     ];
     el.innerHTML = `
-      <button ${allMoved ? '' : 'disabled'} onclick="confirmMouse()" class="w-full py-2 rounded-xl font-extrabold text-xs transition ${allMoved ? 'bg-sky-500 hover:bg-sky-400 text-stone-950 shadow-lg' : 'bg-stone-800 text-stone-500 cursor-not-allowed'}">${allMoved ? '✓ 생쥐 턴 확정 (다음 단계로)' : '두 생쥐의 이동 칸을 먼저 선택하세요'}</button>
+      <div class="flex items-center justify-between gap-2 px-2.5 py-1.5 rounded-xl bg-stone-900/90 border border-sky-500/40 text-xs">
+        <span class="font-bold text-sky-200">🐭 생쥐 준비 현황 (${readyCount} / 2 완료)</span>
+        <span class="text-[10px] text-stone-400">모두 준비 시 자동 진행</span>
+      </div>
       <div class="grid grid-cols-2 gap-2">
         ${game.mice.map(m => {
           const isMine = (me.seatIndices || []).includes(m.id);
           const isSel = (localUI.selectedMouseId === m.id);
+          const isReady = Boolean(m.readyThisTurn);
           return `
-          <button type="button" ${!isMine || m.delivered ? 'disabled' : ''} onclick="pickMouse(${m.id})" class="p-2 rounded-xl border text-left transition ${isMine ? (isSel ? 'bg-sky-500/25 border-sky-400 ring-1 ring-sky-300' : 'bg-stone-900 border-stone-600 hover:border-sky-400/70') : 'bg-stone-900/60 border-stone-800 opacity-70 cursor-not-allowed'}">
-            <div class="text-xs font-bold text-white flex items-center justify-between gap-1">
-              <span class="truncate">${getMouseDisplayName(m)}</span>
-              <span class="text-[10px] px-1.5 py-0.5 rounded shrink-0 whitespace-nowrap ${isMine ? 'bg-sky-500 text-stone-950 font-extrabold' : 'bg-stone-800 text-stone-400'}">${isMine ? (isSel ? '조종 중' : '내 말') : (m.isAI ? '🤖 AI' : '팀원 말')}</span>
-            </div>
-            <div class="text-[11px] text-amber-300 mt-0.5">${m.delivered ? '🕳️ 배달 완료' : m.movedThisTurn ? `✓ #${m.pendingPos} 예정` : `현재 #${m.pos}`}</div>
-          </button>`;
+          <div class="p-2 rounded-xl border transition space-y-1.5 ${isMine ? (isSel ? 'bg-sky-500/20 border-sky-400 ring-1 ring-sky-300' : 'bg-stone-900 border-stone-600') : 'bg-stone-900/60 border-stone-800 opacity-80'}">
+            <button type="button" ${!isMine || m.delivered ? 'disabled' : ''} onclick="pickMouse(${m.id})" class="w-full text-left">
+              <div class="text-xs font-bold text-white flex items-center justify-between gap-1">
+                <span class="truncate">${getMouseDisplayName(m)}</span>
+                <span class="text-[10px] px-1.5 py-0.5 rounded shrink-0 whitespace-nowrap ${isMine ? 'bg-sky-500 text-stone-950 font-extrabold' : 'bg-stone-800 text-stone-400'}">${isMine ? (isSel ? '조종 중' : '내 말') : (m.isAI ? '🤖 AI' : '팀원 말')}</span>
+              </div>
+              <div class="text-[11px] mt-0.5 ${isReady ? 'text-emerald-300 font-bold' : 'text-amber-300'}">${m.delivered ? '🕳️ 배달 완료' : m.movedThisTurn ? (isReady ? `✓ #${m.pendingPos} 준비완료` : `• #${m.pendingPos} 선택됨`) : `현재 #${m.pos} (이동 전)`}</div>
+            </button>
+            ${isMine && !m.delivered ? `
+              <div class="flex gap-1">
+                <button type="button" ${!m.movedThisTurn ? 'disabled' : ''} onclick="toggleMouseReady(${m.id}, ${!isReady})" class="flex-1 py-1 rounded-lg text-[10px] font-extrabold transition ${!m.movedThisTurn ? 'bg-stone-800 text-stone-500 cursor-not-allowed' : (isReady ? 'bg-emerald-500 text-stone-950 hover:bg-emerald-400' : 'bg-sky-500 text-stone-950 hover:bg-sky-400')}">${isReady ? '✓ 준비됨' : '준비 완료'}</button>
+                <button type="button" onclick="toggleMouseAutoReady(${m.id}, ${!m.autoReady})" title="이동 칸 선택 즉시 자동 준비" class="px-1.5 py-1 rounded-lg border text-[10px] font-bold transition ${m.autoReady ? 'bg-amber-500/25 border-amber-400 text-amber-200' : 'bg-stone-900 border-stone-700 text-stone-400 hover:text-stone-200'}">⚡자동${m.autoReady ? 'ON' : 'OFF'}</button>
+              </div>
+            ` : ''}
+          </div>`;
         }).join('')}
       </div>
       <div class="grid grid-cols-3 gap-1.5">
@@ -1206,7 +1217,8 @@ function renderControls(game, me) {
 
 window.pickMouse = id => { if (!(roomState?.me?.seatIndices || []).includes(id)) { showToast('본인이 조종하는 생쥐 말만 움직일 수 있습니다!'); return; } localUI.selectedMouseId = id; localUI.selectedMouseCard = null; renderAll(); };
 window.toggleMCard = cid => { localUI.selectedMouseCard = localUI.selectedMouseCard === cid ? null : cid; renderAll(); };
-window.confirmMouse = () => socket.emit('game:action', { type: 'confirmMouseTurn' });
+window.toggleMouseReady = (mouseId, ready) => socket.emit('game:action', { type: 'setMouseReady', mouseId, ready });
+window.toggleMouseAutoReady = (mouseId, autoReady) => socket.emit('game:action', { type: 'setMouseAutoReady', mouseId, autoReady });
 window.pickCat = id => { if (!(roomState?.me?.seatIndices || []).includes(id)) { showToast('본인이 조종하는 고양이 말만 움직일 수 있습니다!'); return; } localUI.selectedCatId = id; localUI.catMoveEdge = roomState.game.cats[id].edgeId; localUI.catMode = roomState.game.cats[id].searchingThisTurn ? 'search' : 'move'; renderAll(); };
 window.setCatCaptureMode = () => { if (roomState?.game && isCatUsingExtraMove(roomState.game, localUI.selectedCatId, localUI.catMoveEdge)) { showToast('💨 날쌘 걸음으로 3칸 추가 이동한 턴에는 포획할 수 없습니다. 단서 수색만 가능합니다.'); return; } localUI.catMode = 'capture'; showToast('빨간색으로 표시된 인접 원형 칸 중 1곳을 클릭하세요!'); renderAll(); };
 window.cancelCatAbility = () => {
@@ -1499,7 +1511,7 @@ function renderBoard() {
   }
 
   // Semi-transparent circles on checked nodes when room setting showCatChecks is ON
-  if (localUI.catChecksEnabled !== false && game.showCatChecks && game.catCheckedNodes?.length) {
+  if (localUI.showBoardCheckCircles !== false && game.showCatChecks && game.catCheckedNodes?.length) {
     const seen = new Set();
     game.catCheckedNodes.forEach(it => {
       if (seen.has(it.nodeId) || !NODES[it.nodeId]) return;
