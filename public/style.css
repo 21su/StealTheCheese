@@ -16,9 +16,11 @@ body {
   box-shadow: 0 12px 32px rgba(0, 0, 0, 0.5), inset 0 1px 0 rgba(255, 228, 179, 0.08);
 }
 .lobby-board-card {
-  background: linear-gradient(rgba(16, 13, 11, 0.14), rgba(14, 11, 9, 0.24)), url('/img/bg_lobby.webp') center/100% 100% no-repeat;
-  border-radius: 14px;
-  box-shadow: 0 24px 60px rgba(0, 0, 0, 0.8);
+  background: linear-gradient(rgba(18, 14, 12, 0.65), rgba(16, 12, 10, 0.78)), url('/img/bg_lobby.webp') center/cover no-repeat;
+  backdrop-filter: blur(6px);
+  border: 1.5px solid rgba(245, 185, 90, 0.4);
+  border-radius: 18px;
+  box-shadow: 0 22px 56px rgba(0, 0, 0, 0.72), inset 0 1px 0 rgba(255, 224, 160, 0.14);
 }
 .modal-themed {
   background: linear-gradient(rgba(20, 15, 12, 0.78), rgba(15, 11, 9, 0.88)), url('/img/bg_modal.webp') center/cover no-repeat;
