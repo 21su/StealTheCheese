@@ -197,7 +197,8 @@ function createAIEngine({ GRAPH, NODES, EDGES, NODE_ADJ, EDGE_ADJ, RED_EDGES, QU
 
     const recentTrail = new Set(mouse.trail.slice(-5));
     const fullTrail = new Set(mouse.trail);
-    const isUrgent = engine.state.turn >= 11;
+    const maxTurns = typeof engine.getMaxTurns === "function" ? engine.getMaxTurns() : 15;
+    const isUrgent = engine.state.turn >= maxTurns - 4;
 
     let bestAction = actions[0];
     let bestScore = -1e9;

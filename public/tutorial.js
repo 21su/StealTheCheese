@@ -11,11 +11,11 @@
   let boardHighlight = 'all';
 
   const STEPS = [
-    { id: 'goal', label: '1. 게임 목표', subtitle: '2대 3 비대칭 팀전의 핵심 승리 조건' },
+    { id: 'goal', label: '1. 게임 목표', subtitle: '2대 3 팀전 승리 조건' },
     { id: 'board', label: '2. 보드 구조', subtitle: 'A·B·C·D 4구역과 이중 경로를 한눈에' },
     { id: 'turn', label: '3. 턴 진행', subtitle: '4단계 턴 흐름과 치즈 획득 시 턴 -3' },
     { id: 'mouse', label: '4. 생쥐 플레이', subtitle: '은신 이동과 특수 이동 카드 4장' },
-    { id: 'cat', label: '5. 고양이 플레이', subtitle: '순차 수색, 경로 추리, 그리고 증강 드래프트' },
+    { id: 'cat', label: '5. 고양이 플레이', subtitle: '수색, 포획, 그리고 증강 드래프트' },
     { id: 'ui', label: '6. 화면 UI 안내', subtitle: '사이드 패널 · 전체 탐지 목록 · 1인 연습 · 다시보기' },
   ];
 
@@ -84,7 +84,7 @@
           <p class="text-sm sm:text-base font-bold text-white leading-relaxed">
             <span class="text-sky-300">생쥐 2명</span>은 숨어서 치즈를 훔쳐 달아나고,
             <span class="text-orange-300">고양이 3명</span>은 발자국을 쫓아 포획하는
-            <span class="text-amber-300">2vs3 비대칭 추리·추격 게임</span>입니다.
+            <span class="text-amber-300">2vs3 팀전 게임</span>입니다.
           </p>
         </div>
 
@@ -302,7 +302,7 @@
       <div class="tut-fade space-y-4">
         <div class="grid grid-cols-1 sm:grid-cols-2 gap-3">
           <div class="p-4 rounded-2xl bg-emerald-950/30 border border-emerald-400/40 space-y-1.5">
-            <div class="text-sm font-extrabold text-emerald-300">🔎 ① 단서 수색 & 경로 추리</div>
+            <div class="text-sm font-extrabold text-emerald-300">🔎 ① 단서 수색</div>
             <p class="text-xs sm:text-sm text-stone-200 leading-relaxed">
               내 교차로와 <b>인접한 원형 칸</b>을 한 칸씩 클릭해 확인합니다.
               발자국이 나온 칸과 없는 칸을 비교해 <b>생쥐의 이동 경로를 추측</b>하세요. (발견 시 즉시 수색·턴 종료)
@@ -514,7 +514,7 @@
             ${
               s.stage === 4
                 ? `<div class="p-3 rounded-2xl bg-emerald-500/15 border border-emerald-400/50 text-xs text-emerald-200 leading-relaxed">
-                    🎉 <b>생쥐 체험 완료!</b><br/>이제 상단 <b>🐱 고양이 실전 체험</b> 탭에서 이동 경로 추리와 포획도 연습해 보세요!
+                    🎉 <b>생쥐 체험 완료!</b><br/>상단 <b>🐱 고양이 실전 체험</b> 탭에서 고양이 플레이도 연습해 보세요!
                    </div>`
                 : ''
             }
@@ -638,7 +638,7 @@
         <div class="grid grid-cols-1 md:grid-cols-12 gap-3.5 items-start">
           <div class="md:col-span-8 p-3 rounded-2xl bg-[#221b16] border border-stone-700">
             <svg viewBox="0 0 410 260" class="w-full h-auto rounded-xl bg-[#2c231c] select-none">
-              <text x="16" y="24" fill="#fdba74" font-size="11" font-weight="800">고양이 경로 추리 연습 보드 (생쥐 위치 비공개)</text>
+              <text x="16" y="24" fill="#fdba74" font-size="11" font-weight="800">고양이 연습 보드 (생쥐 위치 비공개)</text>
               <!-- Roads -->
               <line x1="56" y1="66" x2="368" y2="66" stroke="#6b5b4d" stroke-width="2.5" stroke-dasharray="4 3"/>
               <line x1="162" y1="66" x2="162" y2="180" stroke="#6b5b4d" stroke-width="2.5" stroke-dasharray="4 3"/>
@@ -718,7 +718,7 @@
           <div class="md:col-span-4 space-y-2.5">
             <!-- Live Deduction Notebook -->
             <div class="p-3 rounded-2xl bg-sky-950/35 border border-sky-400/40 space-y-1.5">
-              <div class="text-xs font-extrabold text-sky-300">🧠 경로 추리 노트</div>
+              <div class="text-xs font-extrabold text-sky-300">🧠 탐지 기록</div>
               <p class="text-[11px] sm:text-xs text-stone-200 leading-relaxed">${s.deduction}</p>
             </div>
 
@@ -766,7 +766,7 @@
       s.catEdge = eid;
       s.stage = 1;
       s.catActionMode = 'search';
-      s.deduction = '현재 교차로의 인접 칸은 #14와 #24뿐입니다. 어느 칸에 발자국이 있는지 확인하면 생쥐가 아래(#24)로 갔는지, 쥐구멍 쪽(#14→#13)으로 갔는지 추리할 수 있습니다.';
+      s.deduction = '현재 교차로의 인접 칸은 #14와 #24뿐입니다. 어느 칸에 발자국이 있는지 확인하면 생쥐의 이동 방향을 좁힐 수 있습니다.';
       s.log = '미션 2: 인접한 초록색 칸(#24 또는 #14)을 한 칸씩 클릭해 단서를 수색해 보세요!';
       renderTutorial();
     } else if (s.stage === 2 && eid === 'e_14_13') {
@@ -802,7 +802,7 @@
     } else if (s.stage === 3 && s.catActionMode === 'capture' && nid === 13) {
       s.stage = 4;
       s.banner = '🏆 #13번 칸에서 생쥐 포획 성공! 고양이 팀 즉시 승리!';
-      s.deduction = '완벽한 추리입니다! 흔적이 없는 칸(#24)을 소거하고 발자국(#14)에서 쥐구멍 방향(#13)을 예측해 포획에 성공했습니다.';
+      s.deduction = '흔적이 없는 칸(#24)을 제외하고 발자국(#14)을 따라 #13번 칸에서 생쥐를 포획했습니다.';
       s.log = '축하합니다! 단서 수색으로 생쥐의 이동 경로를 추측해 포획하는 고양이 플레이를 모두 체험했습니다!';
       renderTutorial();
     }

@@ -166,16 +166,16 @@ class GameEngine {
       draftOptions: [],
       draftPickedCats: [],
       draftTier: 'silver',
-      bannerEvent: null,
       lastActionPopup: null,
       publicLog: []
     };
     this.replayFrames = [];
-    this.addLog('🎲 1라운드 시작! 생쥐 팀이 치즈 3개를 비밀리에 배치합니다.');
+    this.addLog('🎲 1라운드 시작! 생쥐 팀이 치즈 3개를 비밀리에 배치합니다.', 'system');
   }
 
-  setBanner(text, tone = 'amber') {
-    this.state.bannerEvent = { id: Date.now() + Math.random(), text, tone };
+  getMaxTurns() {
+    const stolenCount = this.state.stolenQuadsThisRound ? this.state.stolenQuadsThisRound.length : 0;
+    return Math.min(21, 15 + stolenCount * 3);
   }
 
   setActionPopup(text, tone = 'info') {
@@ -186,6 +186,7 @@ class GameEngine {
     this.replayFrames.push({
       round: this.state.round,
       turn: this.state.turn,
+      maxTurns: this.getMaxTurns(),
       phase: this.state.phase,
       caption,
       mice: this.state.mice.map(m => ({ id: m.id, name: m.name, img: m.img, pos: m.pos, hasCheese: m.hasCheese, delivered: m.delivered, trail: m.trail.slice() })),
@@ -199,8 +200,8 @@ class GameEngine {
     });
   }
 
-  addLog(msg) {
-    this.state.publicLog.unshift({ turn: `${this.state.round}R-${this.state.turn}T`, msg });
+  addLog(msg, tone = 'default') {
+    this.state.publicLog.unshift({ turn: `${this.state.round}R-${this.state.turn}T`, msg, tone });
     if (this.state.publicLog.length > 60) this.state.publicLog.pop();
   }
 
@@ -540,14 +541,16 @@ class GameEngine {
         if (!this.state.specialTrackMarks[this.state.turn]) this.state.specialTrackMarks[this.state.turn] = [];
         this.state.specialTrackMarks[this.state.turn].push(m.id === 0 ? 'A' : 'B');
         const cmsg = `🎴 ${m.name}가 특수 카드를 사용했습니다! (카드 비공개)`;
-        this.addLog(cmsg);
-        this.setBanner(cmsg, 'mouse');
+        this.addLog(cmsg, 'mouse');
+        this.setActionPopup(cmsg, 'mouse');
       }
       m.log.push(`${this.state.turn}턴: #${prev} → #${m.pos}${cardNote}`);
 
       if (this.state.bellNode && m.pos === this.state.bellNode) {
         this.state.lastBellAlert = { nodeId: m.pos, round: this.state.round, turn: this.state.turn, step: this.state.roundStep };
-        this.addLog(`🔔 [쥐목에 방울 달기] 발동! 생쥐가 #${this.state.bellNode}번 칸을 지났습니다!`);
+        const bmsg = `🔔 [쥐목에 방울 달기] 발동! 생쥐가 #${this.state.bellNode}번 칸을 지났습니다!`;
+        this.addLog(bmsg, 'cat');
+        this.setActionPopup(bmsg, 'cat');
       }
 
       const ch = this.state.cheeses.find(c => c.nodeId === m.pos && c.stolenBy === null);
@@ -556,19 +559,19 @@ class GameEngine {
         m.hasCheese = true;
         m.stolenQuad = ch.quad;
         this.state.stolenQuadsThisRound.push({ quad: ch.quad, turn: this.state.turn, step: this.state.roundStep });
-        const prevTurn = this.state.turn;
-        this.state.turn = Math.max(1, this.state.turn - 3);
+        const newMax = this.getMaxTurns();
         const qLabel = QUAD_LETTERS[ch.quad] || '?';
-        const msg = `🧀 ${qLabel} 구역 치즈가 도둑맞았습니다! (턴 -3: ${prevTurn}턴 → ${this.state.turn}턴)`;
-        this.addLog(msg);
-        this.setBanner(msg, 'cheese');
-        this.setActionPopup(msg, 'found');
+        const msg = `🧀 ${qLabel} 구역 치즈가 도둑맞았습니다! (최대 ${newMax}턴으로 연장)`;
+        this.addLog(msg, 'cheese');
+        this.setActionPopup(msg, 'cheese');
       }
 
       if (m.hasCheese && HOLES.includes(m.pos) && !this.state.usedHolesThisRound.includes(m.pos)) {
         m.delivered = true;
         this.state.usedHolesThisRound.push(m.pos);
-        this.addLog(`🕳️ ${m.name}가 #${m.pos}번 쥐구멍에 치즈 배달 완료! (포획 면역)`);
+        const escMsg = `🕳️ ${m.name}가 #${m.pos}번 쥐구멍으로 탈출(배달 완료)!`;
+        this.addLog(`${escMsg} (포획 면역)`, 'escape');
+        this.setActionPopup(escMsg, 'escape');
       }
       m.pendingPos = null;
       m.pendingCard = null;
@@ -606,15 +609,17 @@ class GameEngine {
     if (ability) {
       if (ability.cardId === 'bronze_3' && ability.nodeId) {
         this.state.bellNode = ability.nodeId;
-        this.addLog(`🔔 ${cat.name}가 [쥐목에 방울 달기] 카드를 사용했습니다!`);
-        this.setBanner(`✨ ${cat.name}가 [쥐목에 방울 달기] 카드를 사용했습니다!`, 'cat');
+        const m = `🔔 ${cat.name}가 [쥐목에 방울 달기] 카드를 사용했습니다!`;
+        this.addLog(m, 'cat');
+        this.setActionPopup(m, 'cat');
         return { ok: true };
       }
       if (ability.cardId === 'silver_2' && ability.nodeId) {
         this.state.blockedNode = ability.nodeId;
         this.state.blockedNodeRound = this.state.round;
-        this.addLog(`🚧 ${cat.name}가 [넌 못 지나간다.]로 #${ability.nodeId}번 칸을 봉쇄했습니다!`);
-        this.setBanner(`✨ ${cat.name}가 [넌 못 지나간다.] 카드를 사용했습니다!`, 'cat');
+        const m = `🚧 ${cat.name}가 [넌 못 지나간다.]로 #${ability.nodeId}번 칸을 봉쇄했습니다!`;
+        this.addLog(m, 'cat');
+        this.setActionPopup(m, 'cat');
         return { ok: true };
       }
       if (ability.cardId === 'bronze_1' && !cat.usedOnce.bronze_1) {
@@ -623,8 +628,9 @@ class GameEngine {
         if (!valid) return { error: '다른 고양이 인접 빈 교차로를 선택하세요.' };
         cat.edgeId = ability.edgeId;
         cat.usedOnce.bronze_1 = true;
-        this.addLog(`⚡ ${cat.name}가 [합류는 기본 소양]으로 합류했습니다! (행동 불가)`);
-        this.setBanner(`✨ ${cat.name}가 [합류는 기본 소양] 카드를 사용했습니다!`, 'cat');
+        const m = `⚡ ${cat.name}가 [합류는 기본 소양]으로 합류했습니다! (행동 불가)`;
+        this.addLog(m, 'cat');
+        this.setActionPopup(m, 'cat');
         this.finishCat(catId);
             return { ok: true };
       }
@@ -635,8 +641,9 @@ class GameEngine {
         if (free === undefined) return { error: '인접 빈 교차로가 없습니다.' };
         target.edgeId = free;
         cat.usedOnce.bronze_5 = true;
-        this.addLog(`📢 ${cat.name}가 [니가 와]로 ${target.name}을(를) 소환했습니다! (행동 불가)`);
-        this.setBanner(`✨ ${cat.name}가 [니가 와] 카드를 사용했습니다!`, 'cat');
+        const m = `📢 ${cat.name}가 [니가 와]로 ${target.name}을(를) 소환했습니다! (행동 불가)`;
+        this.addLog(m, 'cat');
+        this.setActionPopup(m, 'cat');
         this.finishCat(catId);
             return { ok: true };
       }
@@ -644,8 +651,9 @@ class GameEngine {
         if (cat.searchingThisTurn) return { error: '이미 수색을 시작해 날쌘 걸음을 사용할 수 없습니다.' };
         cat.sprintMode = !cat.sprintMode;
         if (cat.sprintMode) {
-          this.addLog(`💨 ${cat.name}가 [날쌘 걸음] 카드를 활성화했습니다!`);
-          this.setBanner(`✨ ${cat.name}가 [날쌘 걸음] 카드를 사용했습니다!`, 'cat');
+          const m = `💨 ${cat.name}가 [날쌘 걸음] 카드를 활성화했습니다!`;
+          this.addLog(m, 'cat');
+          this.setActionPopup(m, 'cat');
         }
         return { ok: true };
       }
@@ -653,8 +661,9 @@ class GameEngine {
         if (!this.state.cloneCat.active) {
           const free = EDGE_ADJ[cat.edgeId].find(eid => !this.getCatOccupiedEdges().has(eid)) ?? cat.edgeId;
           this.state.cloneCat = { active: true, ownerId: catId, edgeId: free };
-          this.addLog(`🥷 ${cat.name}가 [금지된 인술]로 분신 고양이를 소환했습니다!`);
-          this.setBanner(`✨ ${cat.name}가 [금지된 인술] 카드를 사용했습니다!`, 'cat');
+          const m = `🥷 ${cat.name}가 [금지된 인술]로 분신 고양이를 소환했습니다!`;
+          this.addLog(m, 'cat');
+          this.setActionPopup(m, 'cat');
         }
         return { ok: true };
       }
@@ -662,8 +671,9 @@ class GameEngine {
         const other = this.state.cats.find(o => o.id !== catId && o.actedThisTurn);
         if (!other) return { error: '행동을 마친 다른 고양이가 없습니다.' };
         other.actedThisTurn = false;
-        this.addLog(`🍜 ${cat.name}가 [라면 먹는 중]으로 ${other.name}에게 추가 행동을 부여했습니다!`);
-        this.setBanner(`✨ ${cat.name}가 [라면 먹는 중] 카드를 사용했습니다!`, 'cat');
+        const m = `🍜 ${cat.name}가 [라면 먹는 중]으로 ${other.name}에게 추가 행동을 부여했습니다!`;
+        this.addLog(m, 'cat');
+        this.setActionPopup(m, 'cat');
         this.finishCat(catId);
             return { ok: true };
       }
@@ -676,8 +686,9 @@ class GameEngine {
           if (myCard) {
             myCard.copiedId = copy.id;
             myCard.desc = `[복사됨: ${copy.name}] ${copy.desc}`;
-            this.addLog(`🎭 ${cat.name}가 [카피닌묘]로 [${copy.name}] 능력을 복사했습니다!`);
-            this.setBanner(`✨ ${cat.name}가 [카피닌묘] 카드를 사용했습니다!`, 'cat');
+            const m = `🎭 ${cat.name}가 [카피닌묘]로 [${copy.name}] 능력을 복사했습니다!`;
+            this.addLog(m, 'cat');
+            this.setActionPopup(m, 'cat');
           }
         }
         return { ok: true };
@@ -713,8 +724,8 @@ class GameEngine {
 
     if (isSilver5Teleport) {
       const msg = `✨ ${cat.name}가 [실패는 두렵지않아]로 원하는 위치로 이동했습니다 (그 턴 행동 불가).`;
-      this.addLog(msg);
-      this.setBanner(msg, 'cat');
+      this.addLog(msg, 'cat');
+      this.setActionPopup(msg, 'cat');
       this.recordFrame(msg);
       this.finishCat(catId);
       return { ok: true };
@@ -753,8 +764,7 @@ class GameEngine {
           this.state.cluesCurrent.push(nid);
         }
         const msg = `🐾 ${actorName} #${nid}번 칸 ${usedLonelyExtraNow ? '추가 ' : ''}수색 → 발자국 발견! (수색 즉시 종료)`;
-        this.addLog(msg);
-        this.setBanner(msg, 'cat');
+        this.addLog(msg, 'found');
         this.setActionPopup(`🐾 #${nid}번 칸에서 흔적을 발견했습니다!`, 'found');
         this.recordFrame(msg);
         this.finishCat(catId);
@@ -762,7 +772,7 @@ class GameEngine {
         const remainingBase = baseAdj.filter(x => !cat.searchedNodes.includes(x));
         const nextLonelyExtra = !isClone ? this.getCatLonelyExtraNodes(cat) : [];
         const hasMore = remainingBase.length > 0 || nextLonelyExtra.length > 0;
-        this.addLog(`🔍 ${actorName} #${nid}번 칸 ${usedLonelyExtraNow ? '추가 ' : ''}수색 → 흔적 없음${remainingBase.length ? ` (남은 기본 ${remainingBase.length}곳)` : (nextLonelyExtra.length ? ' (외롭지 않아: 인접 1칸 추가 수색 가능)' : '')}`);
+        this.addLog(`🔍 ${actorName} #${nid}번 칸 ${usedLonelyExtraNow ? '추가 ' : ''}수색 → 흔적 없음${remainingBase.length ? ` (남은 기본 ${remainingBase.length}곳)` : (nextLonelyExtra.length ? ' (외롭지 않아: 인접 1칸 추가 수색 가능)' : '')}`, 'miss');
         this.setActionPopup(`🔍 #${nid}번 칸에 흔적이 없습니다.`, 'miss');
         this.recordFrame(`🔍 ${actorName} #${nid}번 칸 수색 → 흔적 없음`);
         if (!hasMore) {
@@ -799,12 +809,12 @@ class GameEngine {
         }
       }
       if (hitNode !== null) {
-        this.addLog(`🐾 ${actorName} 수색(${checked.map(n=>'#'+n).join('→')}) → #${hitNode}번 칸 발자국 발견! (수색 종료)`);
+        this.addLog(`🐾 ${actorName} 수색(${checked.map(n=>'#'+n).join('→')}) → #${hitNode}번 칸 발자국 발견! (수색 종료)`, 'found');
         this.setActionPopup(`🐾 ${actorName}: #${hitNode}번 칸에서 흔적을 발견했습니다!`, 'found');
         this.recordFrame(`🐾 ${actorName} 수색 → #${hitNode}번 칸 발자국 발견!`);
       } else {
         if (!isClone) cat.failedSearches++;
-        this.addLog(`🔍 ${actorName} 수색(${checked.map(n=>'#'+n).join(', ')}) → 흔적 없음`);
+        this.addLog(`🔍 ${actorName} 수색(${checked.map(n=>'#'+n).join(', ')}) → 흔적 없음`, 'miss');
         this.setActionPopup(`🔍 ${actorName}: 주변 구역에 흔적이 없습니다.`, 'miss');
         this.recordFrame(`🔍 ${actorName} 수색(${checked.map(n=>'#'+n).join(', ')}) → 흔적 없음`);
       }
@@ -816,7 +826,7 @@ class GameEngine {
       if (!baseAdj.includes(target)) return { error: '인접한 원형 칸 1곳을 선택하세요.' };
       const caught = this.state.mice.find(m => !m.delivered && m.pos === target);
       if (caught) {
-        this.addLog(`💥 ${actorName}가 #${target}번 칸 포획 성공!! ${caught.name} 검거!`);
+        this.addLog(`💥 ${actorName}가 #${target}번 칸 포획 성공!! ${caught.name} 검거!`, 'found');
         this.setActionPopup(`💥 #${target}번 칸 포획 성공! ${caught.name} 검거!`, 'found');
         this.state.phase = 'GAME_OVER';
         this.state.winner = 'cat';
@@ -824,7 +834,7 @@ class GameEngine {
         this.recordFrame(`💥 ${this.state.winReason}`);
         return { ok: true };
       }
-      this.addLog(`❌ ${actorName}가 #${target}번 칸 포획 시도 → 실패!`);
+      this.addLog(`❌ ${actorName}가 #${target}번 칸 포획 시도 → 실패!`, 'fail');
       this.setActionPopup(`❌ #${target}번 칸 포획 실패! 흔적이 없습니다.`, 'fail');
       this.recordFrame(`❌ ${actorName} #${target}번 칸 포획 실패`);
       this.finishCat(catId);
@@ -847,11 +857,12 @@ class GameEngine {
     cat.searchedNodes = [];
     cat.lonelyBonusUsedThisTurn = false;
     if (this.state.cats.every(c => c.actedThisTurn)) {
-      if (this.state.turn >= 15) {
-        this.addLog('⏰ 15턴 제한 시간 초과! 고양이 팀이 승리했습니다.');
+      const maxTurns = this.getMaxTurns();
+      if (this.state.turn >= maxTurns) {
+        this.addLog(`⏰ ${maxTurns}턴 제한 시간 초과! 고양이 팀이 승리했습니다.`, 'fail');
         this.state.phase = 'GAME_OVER';
         this.state.winner = 'cat';
-        this.state.winReason = `${this.state.round}라운드 제한 시간(15턴) 초과로 고양이 팀이 승리했습니다!`;
+        this.state.winReason = `${this.state.round}라운드 제한 시간(${maxTurns}턴) 초과로 고양이 팀이 승리했습니다!`;
         this.recordFrame(`⏰ ${this.state.winReason}`);
       } else {
         this.state.turn++;
@@ -862,7 +873,7 @@ class GameEngine {
   }
 
   handleRoundClear() {
-    this.addLog(`🎉 ${this.state.round}라운드 클리어!! 생쥐 팀이 치즈 2개를 모두 배달했습니다!`);
+    this.addLog(`🎉 ${this.state.round}라운드 클리어!! 생쥐 팀이 치즈 2개를 모두 배달했습니다!`, 'escape');
     if (this.state.round >= 3) {
       this.state.phase = 'GAME_OVER';
       this.state.winner = 'mouse';
@@ -887,9 +898,8 @@ class GameEngine {
       const gCard = this.state.decks.gold.length ? this.state.decks.gold.pop() : null;
       if (gCard) {
         const msg = `🌟 ${cat.name} [양보단 질] 발동! ${removed ? `브론즈 [${removed.name}] 제거 → ` : ''}골드 [${gCard.name}] 획득!`;
-        this.addLog(msg);
-        this.setBanner(msg, 'cat');
-        this.setActionPopup(msg, 'found');
+        this.addLog(msg, 'cat');
+        this.setActionPopup(msg, 'cat');
         this.grantCatCard(cat, gCard);
       } else {
         const msg = `🌟 ${cat.name} [양보단 질] 발동! (남은 골드 카드가 없습니다)`;
@@ -909,9 +919,8 @@ class GameEngine {
       const msg = gained.length
         ? `📦 ${cat.name} [질보단 양] 발동! 브론즈 [${gained.map(c => c.name).join(', ')}] 획득!`
         : `📦 ${cat.name} [질보단 양] 발동! (남은 브론즈 카드 없음)`;
-      this.addLog(msg);
-      this.setBanner(msg, 'cat');
-      this.setActionPopup(msg, 'found');
+      this.addLog(msg, 'cat');
+      this.setActionPopup(msg, 'cat');
       return;
     }
     if (card.id === 'gold_3') {
@@ -941,8 +950,9 @@ class GameEngine {
 
     this.state.draftOptions.splice(cardIdx, 1);
     this.state.draftPickedCats.push(catId);
-    this.addLog(`✨ ${cat.name}가 [${card.name}] 증강을 선택했습니다! (${this.state.draftPickedCats.length}/3)`);
-    this.setBanner(`✨ ${cat.name}가 [${card.name}] 증강을 선택했습니다!`, 'cat');
+    const dmsg = `✨ ${cat.name}가 [${card.name}] 증강을 선택했습니다!`;
+    this.addLog(`${dmsg} (${this.state.draftPickedCats.length}/3)`, 'cat');
+    this.setActionPopup(dmsg, 'cat');
     this.grantCatCard(cat, card);
 
     // Wait until all 3 cats have picked 1 card each (or no cards remain)
@@ -1084,6 +1094,7 @@ class GameEngine {
       aiDifficulty: this.state.aiDifficulty,
       round: this.state.round,
       turn: this.state.turn,
+      maxTurns: this.getMaxTurns(),
       phase: this.state.phase,
       winner: this.state.winner,
       winReason: this.state.winReason,
@@ -1103,7 +1114,6 @@ class GameEngine {
       draftOptions: (viewerTeam === 'cat' || this.state.phase === 'GAME_OVER') ? this.state.draftOptions : [],
       draftPickedCats: this.state.draftPickedCats,
       draftTier: this.state.draftTier,
-      bannerEvent: this.state.bannerEvent,
       lastActionPopup: this.state.lastActionPopup,
       publicLog: this.state.publicLog,
       cats: this.state.cats,

@@ -31,7 +31,6 @@ let localUI = {
   controllingClone: false,
   draftCardIdx: null,
   sideDrawerOpen: false,
-  showBoardCheckCircles: true,
   catChecksFilter: 'all',
   replayActive: false,
   replayIdx: 0,
@@ -56,16 +55,32 @@ let noticeFadeTimer = null;
 function showActionNotice(text, tone = 'info') {
   const el = document.getElementById('actionNotice');
   if (!el || !text) return;
-  const cls = tone === 'found'
-    ? 'bg-emerald-950/95 border-emerald-400 text-emerald-200'
-    : tone === 'fail'
-    ? 'bg-red-950/95 border-red-400 text-red-200'
-    : 'bg-stone-900/95 border-amber-400/80 text-amber-200';
-  el.className = `pointer-events-none fixed top-24 left-1/2 -translate-x-1/2 z-50 px-6 py-3 rounded-2xl border text-sm sm:text-base font-extrabold shadow-2xl transition-opacity duration-500 ${cls}`;
-  el.textContent = text;
+  const toneStyles = {
+    found: 'bg-emerald-950/95 border-emerald-400 text-emerald-200',
+    escape: 'bg-teal-950/95 border-teal-400 text-teal-200',
+    cheese: 'bg-amber-950/95 border-amber-400 text-amber-200',
+    mouse: 'bg-sky-950/95 border-sky-400 text-sky-200',
+    cat: 'bg-orange-950/95 border-orange-400 text-orange-200',
+    fail: 'bg-red-950/95 border-red-400 text-red-200',
+    miss: 'bg-stone-900/95 border-stone-500 text-stone-200',
+    info: 'bg-stone-900/95 border-amber-400/80 text-amber-200'
+  };
+  const cls = toneStyles[tone] || toneStyles.info;
+  const spriteMap = {
+    cheese: 'token_cheese',
+    escape: 'mouse_1',
+    mouse: 'mouse_2',
+    cat: 'cat_1',
+    found: 'token_clue'
+  };
+  const spriteKey = spriteMap[tone];
+  const imgSrc = (spriteKey && ASSETS?.[spriteKey]) ? ASSETS[spriteKey] : null;
+  el.className = `pointer-events-none fixed top-20 left-1/2 -translate-x-1/2 z-50 px-5 py-3 rounded-2xl border text-sm sm:text-base font-extrabold shadow-2xl transition-opacity duration-500 flex items-center gap-3 max-w-[92vw] ${cls}`;
+  el.innerHTML = `${imgSrc ? `<img src="${imgSrc}" alt="" class="w-8 h-8 object-contain shrink-0 drop-shadow" />` : ''}<span class="leading-snug"></span>`;
+  el.querySelector('span').textContent = text;
   requestAnimationFrame(() => { el.style.opacity = '1'; });
   clearTimeout(noticeFadeTimer);
-  noticeFadeTimer = setTimeout(() => { el.style.opacity = '0'; }, 2000);
+  noticeFadeTimer = setTimeout(() => { el.style.opacity = '0'; }, 2400);
 }
 
 function showToast(msg) {
@@ -421,7 +436,6 @@ socket.on('room:left', () => {
   document.getElementById('entryForms').classList.remove('hidden');
   document.getElementById('waitingRoom').classList.add('hidden');
   document.getElementById('chatBox').innerHTML = '';
-  document.getElementById('topBanner').classList.add('hidden');
   showToast('방에서 나왔습니다.');
 });
 
@@ -448,22 +462,7 @@ function renderCatChecksPanel(game) {
   const list = document.getElementById('catChecksList');
   const filterBar = document.getElementById('catChecksFilterBar');
   const cnt = document.getElementById('catChecksCount');
-  const toggleBtn = document.getElementById('btnToggleCatChecks');
   if (!list || !cnt) return;
-  const boardCirclesOn = Boolean(game.showCatChecks) && localUI.showBoardCheckCircles !== false;
-  if (toggleBtn) {
-    if (!game.showCatChecks) {
-      toggleBtn.textContent = '방 설정 OFF';
-      toggleBtn.disabled = true;
-      toggleBtn.className = 'px-2 py-0.5 rounded-full text-[10px] font-bold bg-stone-900 border border-stone-700 text-stone-500 cursor-not-allowed shrink-0 whitespace-nowrap';
-    } else {
-      toggleBtn.disabled = false;
-      toggleBtn.textContent = localUI.showBoardCheckCircles ? '보드 원 ON' : '보드 원 OFF';
-      toggleBtn.className = localUI.showBoardCheckCircles
-        ? 'px-2.5 py-0.5 rounded-full text-[10px] font-extrabold bg-emerald-500/25 hover:bg-emerald-500/35 border border-emerald-400/70 text-emerald-200 transition shrink-0 whitespace-nowrap'
-        : 'px-2.5 py-0.5 rounded-full text-[10px] font-extrabold bg-stone-800 hover:bg-stone-700 border border-stone-600 text-stone-400 transition shrink-0 whitespace-nowrap';
-    }
-  }
 
   const rawItems = game.catCheckedNodes || [];
   const newestFirst = [...rawItems].reverse();
@@ -544,12 +543,6 @@ window.setCatChecksFilter = key => {
   localUI.catChecksFilter = key;
   if (roomState?.game) renderCatChecksPanel(roomState.game);
 };
-document.getElementById('btnToggleCatChecks')?.addEventListener('click', () => {
-  if (!roomState?.game?.showCatChecks) return;
-  localUI.showBoardCheckCircles = !localUI.showBoardCheckCircles;
-  renderCatChecksPanel(roomState.game);
-  drawBoard();
-});
 
 // === FULL-GAME REPLAY PLAYER (Speed Control + Turn-Based Count + Fast Mid-Turn Sub-Actions) ===
 function getReplayTurnMap(frames) {
@@ -694,10 +687,10 @@ function toggleSideDrawer(forceState) {
   const drawer = document.getElementById('sideDrawer');
   const tab = document.getElementById('btnSideTab');
   if (localUI.sideDrawerOpen) {
-    drawer.classList.remove('-translate-x-full');
+    drawer.classList.remove('translate-x-full');
     tab.classList.add('opacity-0', 'pointer-events-none');
   } else {
-    drawer.classList.add('-translate-x-full');
+    drawer.classList.add('translate-x-full');
     if (roomState?.game) tab.classList.remove('opacity-0', 'pointer-events-none');
   }
 }
@@ -926,7 +919,7 @@ function renderAll() {
     document.getElementById('btnModeThree').className = `p-2 rounded-lg border text-left transition ${isThree ? 'bg-amber-500/20 border-amber-400' : 'bg-stone-900 border-stone-700 opacity-70'} ${me.isHost ? 'cursor-pointer hover:border-amber-400/70' : 'cursor-default'}`;
     document.getElementById('modeHint').textContent = me.isHost ? '클릭해 모드 변경' : (isThree ? '현재: 치즈 3개 모드' : '현재: 기본 모드');
     const aiDiff = lobby.aiDifficulty || 'normal';
-    const diffLabels = { easy: '쉬움 (얕은 탐색)', normal: '보통 (균형 추론)', hard: '어려움 (깊은 추리·협동)' };
+    const diffLabels = { easy: '쉬움', normal: '보통', hard: '어려움' };
     const hintEl = document.getElementById('aiDiffHint');
     if (hintEl) hintEl.textContent = diffLabels[aiDiff] || aiDiff;
     [['easy', 'btnDiffEasy'], ['normal', 'btnDiffNormal'], ['hard', 'btnDiffHard']].forEach(([d, id]) => {
@@ -967,12 +960,23 @@ function renderAll() {
   roleChip.textContent = me.team === 'mouse' ? '🐭 생쥐 팀 시점' : me.team === 'cat' ? '🐱 고양이 팀 시점' : '👀 관전';
   roleChip.className = `px-2.5 py-0.5 rounded-full text-xs font-bold shrink-0 whitespace-nowrap ${me.team === 'mouse' ? 'bg-sky-500/20 text-sky-300' : 'bg-orange-500/20 text-orange-300'}`;
 
-  // 15-Turn Track
+  // Dynamic Turn Track (15 -> 18 -> 21, last pip in red)
+  const maxTurns = game.maxTurns || 15;
   const track = document.getElementById('turnTrack');
   track.innerHTML = '';
-  for (let t = 1; t <= 15; t++) {
+  for (let t = 1; t <= maxTurns; t++) {
     const d = document.createElement('div');
-    d.className = `turn-pip border !w-5 !h-5 !text-[10px] ${t === game.turn ? 'bg-amber-500 text-stone-950 border-amber-300 scale-110' : 'bg-stone-900 text-stone-400 border-stone-700'}`;
+    const isCurrent = t === game.turn;
+    const isLast = t === maxTurns;
+    let pipCls = 'bg-stone-900 text-stone-400 border-stone-700';
+    if (isCurrent && isLast) {
+      pipCls = 'bg-red-500 text-white border-red-200 scale-110 ring-2 ring-amber-400';
+    } else if (isCurrent) {
+      pipCls = 'bg-amber-500 text-stone-950 border-amber-300 scale-110';
+    } else if (isLast) {
+      pipCls = 'bg-red-600/85 text-white border-red-400 font-extrabold';
+    }
+    d.className = `turn-pip border !w-5 !h-5 !text-[10px] ${pipCls}`;
     d.textContent = t;
     const marks = game.specialTrackMarks?.[t];
     if (marks?.length) {
@@ -984,18 +988,6 @@ function renderAll() {
     track.appendChild(d);
   }
 
-  const tb = document.getElementById('topBanner');
-  if (game.bannerEvent?.text) {
-    const toneCls = game.bannerEvent.tone === 'cheese'
-      ? 'bg-amber-500/95 text-stone-950 border-amber-300'
-      : game.bannerEvent.tone === 'mouse'
-      ? 'bg-sky-500/95 text-stone-950 border-sky-300'
-      : 'bg-orange-500/95 text-stone-950 border-orange-300';
-    tb.className = `sticky top-[52px] z-20 px-3 py-2 text-center text-xs sm:text-sm font-extrabold border-b shadow-lg ${toneCls}`;
-    tb.textContent = game.bannerEvent.text;
-  } else {
-    tb.classList.add('hidden');
-  }
   if (game.lastActionPopup?.id && game.lastActionPopup.id !== lastSeenPopupId) {
     lastSeenPopupId = game.lastActionPopup.id;
     showActionNotice(game.lastActionPopup.text, game.lastActionPopup.tone);
@@ -1003,9 +995,21 @@ function renderAll() {
   renderSideDrawer(game, me);
   renderCatChecksPanel(game);
   renderControls(game, me);
-  document.getElementById('publicLog').innerHTML = game.publicLog.map(item =>
-    `<div class="p-1.5 rounded bg-stone-900/70"><span class="text-amber-400 font-bold mr-1">[${item.turn}]</span>${item.msg}</div>`
-  ).join('');
+  const logToneCls = {
+    cheese: 'bg-amber-500/15 border border-amber-500/40 text-amber-200',
+    mouse: 'bg-sky-500/15 border border-sky-500/40 text-sky-200',
+    escape: 'bg-teal-500/15 border border-teal-400/50 text-teal-200',
+    cat: 'bg-orange-500/15 border border-orange-500/40 text-orange-200',
+    found: 'bg-emerald-500/15 border border-emerald-500/40 text-emerald-200',
+    fail: 'bg-red-500/15 border border-red-500/40 text-red-200',
+    miss: 'bg-stone-900/70 border border-stone-800 text-stone-400',
+    system: 'bg-stone-800/70 border border-stone-700 text-stone-200',
+    default: 'bg-stone-900/70 border border-stone-800/80 text-stone-200'
+  };
+  document.getElementById('publicLog').innerHTML = game.publicLog.map(item => {
+    const cls = logToneCls[item.tone] || logToneCls.default;
+    return `<div class="p-1.5 rounded ${cls}"><span class="font-bold mr-1 opacity-85">[${item.turn}]</span>${item.msg}</div>`;
+  }).join('');
   resizeCanvas();
 }
 
@@ -1511,7 +1515,7 @@ function renderBoard() {
   }
 
   // Semi-transparent circles on checked nodes when room setting showCatChecks is ON
-  if (localUI.showBoardCheckCircles !== false && game.showCatChecks && game.catCheckedNodes?.length) {
+  if (game.showCatChecks && game.catCheckedNodes?.length) {
     const seen = new Set();
     game.catCheckedNodes.forEach(it => {
       if (seen.has(it.nodeId) || !NODES[it.nodeId]) return;
