@@ -955,8 +955,8 @@ function renderAll() {
       const isAI = !isMine && !isOccupiedByOther;
       const curDiff = s.aiDifficulty || 'normal';
       return `
-      <div ${isOccupiedByOther ? '' : `onclick="claimSeat('${s.seatKey}')"`} class="p-2.5 rounded-xl border text-left transition ${isMine ? 'bg-amber-500/20 border-amber-400 cursor-pointer' : isOccupiedByOther ? 'bg-stone-900/50 border-stone-800 opacity-65 cursor-not-allowed' : 'bg-stone-900/70 border-stone-700 hover:border-amber-400/60 cursor-pointer'}">
-        <div class="flex items-start justify-between gap-2">
+      <div ${isOccupiedByOther ? '' : `onclick="claimSeat('${s.seatKey}')"`} class="p-2.5 min-h-[68px] flex items-center rounded-xl border text-left transition ${isMine ? 'bg-amber-500/20 border-amber-400 cursor-pointer' : isOccupiedByOther ? 'bg-stone-900/50 border-stone-800 opacity-65 cursor-not-allowed' : 'bg-stone-900/70 border-stone-700 hover:border-amber-400/60 cursor-pointer'}">
+        <div class="w-full flex items-center justify-between gap-2">
           <div class="min-w-0">
             <div class="text-xs font-bold ${s.team === 'mouse' ? 'text-sky-300' : 'text-orange-300'}">${s.label}</div>
             <div class="text-[11px] text-stone-300 mt-0.5">${isMine ? `${s.playerName} (클릭 시 AI로 전환)` : isOccupiedByOther ? `${s.playerName} ${s.connected ? '🟢' : '🔴'}` : '클릭해 내가 직접 조종'}</div>
