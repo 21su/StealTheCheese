@@ -358,7 +358,7 @@ socket.on('meta:cards', meta => {
 });
 
 socket.on('connect', () => {
-  document.getElementById('roomMeta').textContent = '실시간 서버 연결됨';
+  const rm = document.getElementById('roomMeta'); if (rm) { rm.textContent = ''; rm.classList.add('hidden'); }
   try {
     const qRoom = new URLSearchParams(location.search).get('room');
     const savedRoom = localStorage.getItem('stc_room');
@@ -420,7 +420,7 @@ function resetToLobbyUI(toastMsg) {
   roomState = null;
   localUI = { selectedMouseId: 0, selectedMouseCard: null, selectedCatId: null, catMoveEdge: null, catMode: 'move', activeAbility: null, controllingClone: false, draftCardIdx: null };
   try { localStorage.removeItem('stc_room'); } catch {}
-  document.getElementById('roomMeta').textContent = '실시간 서버 연결됨';
+  const rm = document.getElementById('roomMeta'); if (rm) { rm.textContent = ''; rm.classList.add('hidden'); }
   document.getElementById('roundBadge').classList.add('hidden');
   document.getElementById('phaseBadge').classList.add('hidden');
   document.getElementById('turnTrack').innerHTML = '';
@@ -458,10 +458,48 @@ socket.on('chat:msg', msg => {
 
 
 let pendingInviteRoomCode = null;
+let nicknameModalMode = 'setup'; // 'setup' | 'change'
+
 function makeDefaultNickname() {
   const adjs = ['날쌘', '용감한', '은밀한', '똑똑한', '치즈찾는', '수상한'];
   const nouns = ['생쥐', '도둑', '탐정', '고양이', '치즈왕'];
   return `${adjs[Math.floor(Math.random() * adjs.length)]}${nouns[Math.floor(Math.random() * nouns.length)]}${Math.floor(10 + Math.random() * 90)}`;
+}
+
+function getCurrentNickname(fallback = '플레이어') {
+  try {
+    const saved = (localStorage.getItem('stc_name') || '').trim();
+    if (saved) return saved;
+  } catch {}
+  const txt = (document.getElementById('displayLobbyName')?.textContent || '').trim();
+  return (txt && txt !== '-') ? txt : fallback;
+}
+
+function setLobbyNicknameDisplay(name) {
+  const el = document.getElementById('displayLobbyName');
+  if (el) el.textContent = name || '-';
+}
+
+function openNicknameModal({ isChange = false, inviteCode = null } = {}) {
+  nicknameModalMode = isChange ? 'change' : 'setup';
+  pendingInviteRoomCode = inviteCode || null;
+  const titleEl = document.getElementById('nicknameModalTitle');
+  const descEl = document.getElementById('nicknameModalDesc');
+  const cancelBtn = document.getElementById('btnCancelNickname');
+  const modalInp = document.getElementById('inpModalNickname');
+
+  if (titleEl) titleEl.textContent = isChange ? '닉네임 변경' : '닉네임 설정';
+  if (descEl) {
+    descEl.textContent = inviteCode
+      ? `[${inviteCode}] 방에 입장하기 전 사용할 닉네임을 설정하세요.`
+      : isChange
+        ? '변경할 닉네임을 입력하세요.'
+        : '게임에서 사용할 닉네임을 입력하세요. (브라우저에 자동 저장됩니다)';
+  }
+  if (cancelBtn) cancelBtn.classList.toggle('hidden', !isChange);
+  if (modalInp) modalInp.value = isChange ? getCurrentNickname('') : makeDefaultNickname();
+  document.getElementById('nicknameModal')?.classList.remove('hidden');
+  setTimeout(() => { modalInp?.focus(); modalInp?.select(); }, 50);
 }
 
 function initNicknameAndInvite() {
@@ -473,23 +511,13 @@ function initNicknameAndInvite() {
   try { savedName = (localStorage.getItem('stc_name') || '').trim(); } catch {}
 
   if (savedName) {
-    document.getElementById('inpName').value = savedName;
+    setLobbyNicknameDisplay(savedName);
     if (qRoom) {
       try { history.replaceState(null, '', location.pathname); } catch {}
       socket.emit('room:join', { code: qRoom, playerName: savedName, token: getStoredToken() });
     }
   } else {
-    pendingInviteRoomCode = qRoom || null;
-    const desc = document.getElementById('nicknameModalDesc');
-    if (desc) {
-      desc.textContent = qRoom
-        ? `[${qRoom}] 방에 입장하기 전 사용할 닉네임을 설정하세요.`
-        : '게임에서 사용할 닉네임을 입력하세요. (브라우저에 자동 저장됩니다)';
-    }
-    const modalInp = document.getElementById('inpModalNickname');
-    if (modalInp) modalInp.value = makeDefaultNickname();
-    document.getElementById('nicknameModal')?.classList.remove('hidden');
-    setTimeout(() => { modalInp?.focus(); modalInp?.select(); }, 50);
+    openNicknameModal({ isChange: false, inviteCode: qRoom || null });
   }
 }
 
@@ -502,7 +530,7 @@ function submitModalNickname() {
     return;
   }
   try { localStorage.setItem('stc_name', name); } catch {}
-  document.getElementById('inpName').value = name;
+  setLobbyNicknameDisplay(name);
   document.getElementById('nicknameModal')?.classList.add('hidden');
 
   if (pendingInviteRoomCode) {
@@ -511,29 +539,17 @@ function submitModalNickname() {
     try { history.replaceState(null, '', location.pathname); } catch {}
     socket.emit('room:join', { code, playerName: name, token: getStoredToken() });
   } else {
-    showToast(`닉네임이 '${name}'(으)로 설정되었습니다.`);
+    showToast(nicknameModalMode === 'change' ? `닉네임이 '${name}'(으)로 변경되었습니다.` : `닉네임이 '${name}'(으)로 설정되었습니다.`);
   }
 }
 
+document.getElementById('btnOpenNameModal')?.addEventListener('click', () => openNicknameModal({ isChange: true }));
+document.getElementById('btnCancelNickname')?.addEventListener('click', () => {
+  if (nicknameModalMode === 'change') document.getElementById('nicknameModal')?.classList.add('hidden');
+});
 document.getElementById('btnConfirmNickname')?.addEventListener('click', submitModalNickname);
 document.getElementById('inpModalNickname')?.addEventListener('keydown', e => {
   if (e.key === 'Enter') { e.preventDefault(); submitModalNickname(); }
-});
-
-function saveLobbyNickname() {
-  const inp = document.getElementById('inpName');
-  const name = (inp?.value || '').trim().slice(0, 14);
-  if (!name) {
-    showToast('닉네임을 입력하세요.');
-    inp?.focus();
-    return;
-  }
-  try { localStorage.setItem('stc_name', name); } catch {}
-  showToast(`닉네임이 '${name}'(으)로 변경되었습니다.`);
-}
-document.getElementById('btnSaveName')?.addEventListener('click', saveLobbyNickname);
-document.getElementById('inpName')?.addEventListener('keydown', e => {
-  if (e.key === 'Enter') { e.preventDefault(); saveLobbyNickname(); }
 });
 
 // === LOBBY & HEADER ACTIONS ===
@@ -912,7 +928,7 @@ window.kickPlayer = targetToken => {
 };
 
 window.joinPublicRoom = code => {
-  const name = document.getElementById('inpName').value.trim() || '참가자';
+  const name = getCurrentNickname('참가자');
   try { localStorage.setItem('stc_name', name); } catch {}
   socket.emit('room:join', { code, playerName: name, token: getStoredToken() });
 };
@@ -952,7 +968,7 @@ function submitPasswordJoin() {
   if (!pendingPwRoomCode) return;
   const pw = (document.getElementById('inpJoinPassword')?.value || '').trim();
   if (!pw) return showToast('비밀번호를 입력하세요.');
-  const name = document.getElementById('inpName').value.trim() || '참가자';
+  const name = getCurrentNickname('참가자');
   try { localStorage.setItem('stc_name', name); } catch {}
   document.getElementById('passwordJoinModal')?.classList.add('hidden');
   socket.emit('room:join', { code: pendingPwRoomCode, playerName: name, token: getStoredToken(), password: pw });
@@ -968,7 +984,7 @@ document.getElementById('chkCreateLocked')?.addEventListener('change', e => {
 });
 
 document.getElementById('btnCreateRoom').addEventListener('click', () => {
-  const name = document.getElementById('inpName').value.trim() || '방장';
+  const name = getCurrentNickname('방장');
   const roomTitle = document.getElementById('inpRoomTitle')?.value.trim() || '';
   const isLocked = Boolean(document.getElementById('chkCreateLocked')?.checked);
   const password = (document.getElementById('inpCreatePassword')?.value || '').trim();
@@ -984,7 +1000,7 @@ document.getElementById('btnCreateRoom').addEventListener('click', () => {
 });
 
 document.getElementById('btnJoinRoom').addEventListener('click', () => {
-  const name = document.getElementById('inpName').value.trim() || '참가자';
+  const name = getCurrentNickname('참가자');
   const code = document.getElementById('inpCode').value.trim().toUpperCase();
   if (code.length !== 4) return showToast('4자리 방 코드를 입력하세요.');
   try { localStorage.setItem('stc_name', name); } catch {}
@@ -1117,7 +1133,7 @@ function renderAugmentGuide() {
 function renderAll() {
   if (!roomState) return;
   const { lobby, me, game } = roomState;
-  document.getElementById('roomMeta').textContent = `방 코드: ${lobby.code}`;
+  const rmEl = document.getElementById('roomMeta'); if (rmEl) { rmEl.textContent = `방 코드: ${lobby.code}`; rmEl.classList.remove('hidden'); }
   document.getElementById('btnCopyRoom').classList.remove('hidden');
   document.getElementById('btnLeaveRoom').classList.remove('hidden');
 

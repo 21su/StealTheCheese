@@ -15,8 +15,8 @@
         <button id="btnTopHome" type="button" class="flex items-center gap-2.5 text-left hover:opacity-85 transition cursor-pointer">
           <img src="/img/logo_emblem.webp" alt="로고" class="w-9 h-9 rounded-full object-cover border border-amber-400/60 shadow-md shrink-0" />
           <div>
-            <h1 class="text-sm sm:text-base font-extrabold text-amber-300 leading-tight">치즈를 훔쳐라! 온라인</h1>
-            <div id="roomMeta" class="text-[11px] text-stone-400">서버 연결 중...</div>
+            <h1 class="text-sm sm:text-base font-extrabold text-amber-300 leading-tight">치즈를 훔쳐라!</h1>
+            <div id="roomMeta" class="hidden text-[11px] text-stone-400"></div>
           </div>
         </button>
         <span id="roundBadge" class="hidden px-2.5 py-0.5 rounded-full text-xs font-bold bg-amber-500/20 text-amber-300 border border-amber-500/40"></span>
@@ -57,7 +57,6 @@
         <div class="lobby-board-card w-full p-5 sm:p-6 space-y-4">
           <div class="flex flex-wrap items-center justify-between gap-2 border-b border-amber-500/20 pb-2.5">
             <h3 class="text-base sm:text-lg font-extrabold text-amber-200">🏠 멀티 로비</h3>
-            <p class="text-xs text-stone-300/85">최대 5명 실시간 접속 · 빈 자리는 AI 자동 참여</p>
           </div>
 
       <div id="entryForms" class="space-y-3.5">
@@ -65,9 +64,9 @@
         <div class="grid grid-cols-1 sm:grid-cols-12 gap-2 items-end">
           <div class="sm:col-span-4">
             <label class="block text-[11px] font-bold text-stone-300 mb-1">내 닉네임</label>
-            <div class="flex gap-1.5">
-              <input id="inpName" type="text" maxlength="14" placeholder="닉네임 입력" class="w-full px-3 py-2 rounded-xl bg-stone-900 border border-stone-700 text-sm text-white outline-none focus:border-amber-400" />
-              <button id="btnSaveName" type="button" class="px-3 py-2 rounded-xl bg-stone-800 hover:bg-stone-700 border border-stone-600 text-stone-200 font-bold text-xs shrink-0">변경</button>
+            <div class="flex items-center justify-between gap-2 px-3 py-2 rounded-xl bg-stone-900/90 border border-stone-700">
+              <span id="displayLobbyName" class="text-sm font-bold text-amber-200 truncate">-</span>
+              <button id="btnOpenNameModal" type="button" class="px-2.5 py-0.5 rounded-lg bg-stone-800 hover:bg-stone-700 border border-stone-600 text-stone-200 font-bold text-[11px] shrink-0">변경</button>
             </div>
           </div>
           <div class="sm:col-span-5">
@@ -297,16 +296,19 @@
     </div>
   </div>
 
-  <!-- First-Visit Nickname Setup Modal -->
+  <!-- Nickname Setup / Change Modal -->
   <div id="nicknameModal" class="fixed inset-0 z-[62] hidden bg-black/80 backdrop-blur-sm flex items-center justify-center p-4">
     <div class="modal-themed max-w-sm w-full p-5 space-y-4">
       <div class="text-center space-y-1">
         <div class="text-2xl">🐭</div>
-        <h3 class="text-base font-extrabold text-amber-300">닉네임 설정</h3>
+        <h3 id="nicknameModalTitle" class="text-base font-extrabold text-amber-300">닉네임 설정</h3>
         <p id="nicknameModalDesc" class="text-xs text-stone-300">게임에서 사용할 닉네임을 입력하세요.</p>
       </div>
       <input id="inpModalNickname" type="text" maxlength="14" placeholder="닉네임 (최대 14자)" class="w-full px-3 py-2.5 rounded-xl bg-stone-900 border border-stone-700 text-sm text-white outline-none focus:border-amber-400" />
-      <button id="btnConfirmNickname" type="button" class="w-full py-2.5 rounded-xl bg-amber-500 hover:bg-amber-400 text-stone-950 font-extrabold text-sm">확인</button>
+      <div class="flex gap-2">
+        <button id="btnCancelNickname" type="button" class="hidden px-4 py-2.5 rounded-xl bg-stone-800 hover:bg-stone-700 text-xs font-bold text-stone-200">취소</button>
+        <button id="btnConfirmNickname" type="button" class="flex-1 py-2.5 rounded-xl bg-amber-500 hover:bg-amber-400 text-stone-950 font-extrabold text-sm">확인</button>
+      </div>
     </div>
   </div>
 
