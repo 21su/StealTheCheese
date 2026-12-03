@@ -146,20 +146,21 @@ io.on('connection', socket => {
   socket.emit('room:list', getPublicRoomList());
   socket.on('room:list', () => socket.emit('room:list', getPublicRoomList()));
 
-  socket.on('room:create', ({ playerName, token, isPublic = true, roomTitle = '' } = {}) => {
+  socket.on('room:create', ({ playerName, token, isPublic = true, roomTitle = '', aiDifficulty = 'normal', showCatChecks = true } = {}) => {
     removePlayerFromRoom(socket);
     const code = makeRoomCode();
     const pToken = token || crypto.randomBytes(8).toString('hex');
     const cleanName = String(playerName || '').trim().slice(0, 14) || '방장';
     const cleanTitle = String(roomTitle || '').trim().slice(0, 20) || `${cleanName}의 방`;
+    const validDiff = ['easy', 'normal', 'hard'].includes(aiDifficulty) ? aiDifficulty : 'normal';
     const room = {
       code,
       roomTitle: cleanTitle,
       isPublic: isPublic !== false,
       hostToken: pToken,
       cheeseMode: 'three',
-      showCatChecks: true,
-      aiDifficulty: 'normal',
+      showCatChecks: showCatChecks !== false,
+      aiDifficulty: validDiff,
       engine: null,
       players: new Map(),
       seats: [

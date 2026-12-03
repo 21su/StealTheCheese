@@ -950,7 +950,6 @@
     if (!modal) return;
 
     document.getElementById('btnTutorial')?.addEventListener('click', () => openTutorial('guide', 0));
-    document.getElementById('btnLobbyTutorial')?.addEventListener('click', () => openTutorial('guide', 0));
     document.getElementById('btnCloseTutorial')?.addEventListener('click', closeTutorial);
 
     modal.addEventListener('click', (e) => {

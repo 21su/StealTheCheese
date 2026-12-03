@@ -777,27 +777,36 @@ function renderSideDrawer(game, me) {
 
 document.getElementById('btnLeaveLobby').addEventListener('click', leaveCurrentRoom);
 
+let latestRoomList = [];
 function renderPublicRoomList(list) {
+  if (Array.isArray(list)) latestRoomList = list;
   const box = document.getElementById('publicRoomList');
   const cnt = document.getElementById('publicRoomCount');
   if (!box) return;
-  const rooms = Array.isArray(list) ? list : [];
-  if (cnt) cnt.textContent = `${rooms.length}개`;
-  if (!rooms.length) {
-    box.innerHTML = '<div class="text-center text-stone-500 py-3">현재 열려 있는 공개 방이 없습니다.</div>';
+  const q = (document.getElementById('inpRoomSearch')?.value || '').trim().toLowerCase();
+  const filtered = q
+    ? latestRoomList.filter(r =>
+        String(r.title || '').toLowerCase().includes(q) ||
+        String(r.hostName || '').toLowerCase().includes(q) ||
+        String(r.code || '').toLowerCase().includes(q)
+      )
+    : latestRoomList;
+  if (cnt) cnt.textContent = q ? `${filtered.length} / ${latestRoomList.length}개` : `${latestRoomList.length}개`;
+  if (!filtered.length) {
+    box.innerHTML = `<div class="h-full flex items-center justify-center text-stone-500">${q ? '검색 조건에 맞는 방이 없습니다.' : '현재 열려 있는 공개 방이 없습니다.'}</div>`;
     return;
   }
   const diffMap = { easy: '쉬움', normal: '보통', hard: '어려움' };
-  box.innerHTML = rooms.map(r => `
-    <div class="p-2 rounded-xl bg-stone-900/80 border border-stone-700/80 flex items-center justify-between gap-2">
+  box.innerHTML = filtered.map(r => `
+    <div class="p-2.5 rounded-xl bg-stone-950/70 border border-stone-700/80 hover:border-amber-400/50 transition flex items-center justify-between gap-2.5">
       <div class="min-w-0">
-        <div class="flex items-center gap-1.5">
-          <span class="px-1.5 py-0.5 rounded bg-amber-500/20 border border-amber-400/50 text-amber-300 font-extrabold text-[10px] tracking-wider shrink-0">${r.code}</span>
-          <span class="font-bold text-white truncate">${escAttr(r.title)}</span>
+        <div class="flex items-center gap-2">
+          <span class="px-2 py-0.5 rounded bg-amber-500/20 border border-amber-400/50 text-amber-300 font-extrabold text-[11px] tracking-wider shrink-0">${r.code}</span>
+          <span class="text-sm font-bold text-white truncate">${escAttr(r.title)}</span>
         </div>
-        <div class="text-[10px] text-stone-400 mt-0.5">방장: ${escAttr(r.hostName)} · 인원 ${r.playerCount}/5 · AI ${diffMap[r.aiDifficulty] || '보통'} · <span class="${r.started ? 'text-amber-300' : 'text-emerald-300'} font-bold">${r.started ? '게임 중(관전)' : '대기 중'}</span></div>
+        <div class="text-[11px] text-stone-400 mt-1">방장: ${escAttr(r.hostName)} · 인원 ${r.playerCount}/5 · AI ${diffMap[r.aiDifficulty] || '보통'} · <span class="${r.started ? 'text-amber-300' : 'text-emerald-300'} font-bold">${r.started ? '게임 중(관전)' : '대기 중'}</span></div>
       </div>
-      <button type="button" onclick="joinPublicRoom('${r.code}')" class="px-3 py-1.5 rounded-lg bg-sky-500 hover:bg-sky-400 text-stone-950 font-extrabold text-[11px] shrink-0">입장</button>
+      <button type="button" onclick="joinPublicRoom('${r.code}')" class="px-3.5 py-2 rounded-lg bg-sky-500 hover:bg-sky-400 text-stone-950 font-extrabold text-xs shrink-0">${r.started ? '관전' : '입장'}</button>
     </div>`).join('');
 }
 
@@ -809,13 +818,26 @@ window.joinPublicRoom = code => {
 
 socket.on('room:list', list => renderPublicRoomList(list));
 document.getElementById('btnRefreshRooms')?.addEventListener('click', () => socket.emit('room:list'));
+document.getElementById('inpRoomSearch')?.addEventListener('input', () => renderPublicRoomList());
+
+document.getElementById('btnOpenCreateModal')?.addEventListener('click', () => {
+  document.getElementById('createRoomModal')?.classList.remove('hidden');
+});
+['btnCloseCreateModal', 'btnCancelCreateModal'].forEach(id => {
+  document.getElementById(id)?.addEventListener('click', () => {
+    document.getElementById('createRoomModal')?.classList.add('hidden');
+  });
+});
 
 document.getElementById('btnCreateRoom').addEventListener('click', () => {
   const name = document.getElementById('inpName').value.trim() || '방장';
   const roomTitle = document.getElementById('inpRoomTitle')?.value.trim() || '';
   const isPublic = document.getElementById('chkCreatePublic')?.checked !== false;
+  const aiDifficulty = document.getElementById('selCreateDiff')?.value || 'normal';
+  const showCatChecks = document.getElementById('chkCreateShowChecks')?.checked !== false;
   try { localStorage.setItem('stc_name', name); } catch {}
-  socket.emit('room:create', { playerName: name, token: getStoredToken(), isPublic, roomTitle });
+  document.getElementById('createRoomModal')?.classList.add('hidden');
+  socket.emit('room:create', { playerName: name, token: getStoredToken(), isPublic, roomTitle, aiDifficulty, showCatChecks });
 });
 
 document.getElementById('btnJoinRoom').addEventListener('click', () => {
