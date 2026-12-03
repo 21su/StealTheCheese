@@ -91,57 +91,73 @@
         </div>
       </div>
 
-      <div id="waitingRoom" class="hidden space-y-4">
-        <div class="flex items-center justify-between p-3 rounded-xl bg-stone-900/80 border border-amber-500/40">
-          <div>
-            <div class="text-[11px] text-stone-400">초대 방 코드</div>
-            <div id="displayRoomCode" class="text-2xl font-extrabold tracking-widest text-amber-300">----</div>
+      <div id="waitingRoom" class="hidden grid grid-cols-1 lg:grid-cols-12 gap-4 items-start">
+        <div class="lg:col-span-7 space-y-3.5">
+          <div class="flex items-center justify-between p-3 rounded-xl bg-stone-900/80 border border-amber-500/40">
+            <div>
+              <div class="text-[11px] text-stone-400">초대 방 코드</div>
+              <div id="displayRoomCode" class="text-2xl font-extrabold tracking-widest text-amber-300">----</div>
+            </div>
+            <div id="myTeamBadge" class="px-3 py-1 rounded-full text-xs font-bold bg-stone-800 text-stone-200"></div>
           </div>
-          <div id="myTeamBadge" class="px-3 py-1 rounded-full text-xs font-bold bg-stone-800 text-stone-200"></div>
-        </div>
 
-        <div class="p-3 rounded-xl bg-stone-900/70 border border-stone-700 space-y-2">
-          <div class="space-y-1.5">
-            <label class="flex items-center justify-between gap-2 text-xs text-stone-200 cursor-pointer select-none">
-              <span>🔒 비밀번호 잠금방</span>
-              <input id="chkRoomLocked" type="checkbox" class="w-4 h-4 accent-amber-500 rounded" />
+          <div class="p-3 rounded-xl bg-stone-900/70 border border-stone-700 space-y-2">
+            <div class="space-y-1.5">
+              <label class="flex items-center justify-between gap-2 text-xs text-stone-200 cursor-pointer select-none">
+                <span>🔒 비밀번호 잠금방</span>
+                <input id="chkRoomLocked" type="checkbox" class="w-4 h-4 accent-amber-500 rounded" />
+              </label>
+              <div id="wrapWaitPassword" class="hidden flex gap-1.5">
+                <input id="inpWaitPassword" type="password" maxlength="20" placeholder="비밀번호 입력" class="flex-1 px-2.5 py-1 rounded-lg bg-stone-900 border border-stone-700 text-xs text-white outline-none focus:border-amber-400" />
+                <button id="btnApplyWaitPassword" type="button" class="px-2.5 py-1 rounded-lg bg-amber-500 hover:bg-amber-400 text-stone-950 font-bold text-xs shrink-0">적용</button>
+              </div>
+            </div>
+            <label class="flex items-center justify-between gap-2 pt-1.5 border-t border-stone-800 text-xs text-stone-200 cursor-pointer select-none">
+              <span>👁️ 보드에 탐지 위치 원 표시</span>
+              <input id="chkShowCatChecks" type="checkbox" checked class="w-4 h-4 accent-amber-500 rounded" />
             </label>
-            <div id="wrapWaitPassword" class="hidden flex gap-1.5">
-              <input id="inpWaitPassword" type="password" maxlength="20" placeholder="비밀번호 입력" class="flex-1 px-2.5 py-1 rounded-lg bg-stone-900 border border-stone-700 text-xs text-white outline-none focus:border-amber-400" />
-              <button id="btnApplyWaitPassword" type="button" class="px-2.5 py-1 rounded-lg bg-amber-500 hover:bg-amber-400 text-stone-950 font-bold text-xs shrink-0">적용</button>
+          </div>
+
+          <div class="space-y-2">
+            <div class="flex flex-wrap items-center justify-between gap-1.5">
+              <div class="text-xs font-bold text-stone-300">자리 클릭으로 여러 캐릭터 직접 조종 / AI 전환</div>
+              <div class="flex gap-1">
+                <button id="btnClaimAllMouse" type="button" class="px-2 py-1 rounded bg-sky-500/20 hover:bg-sky-500/35 border border-sky-400/50 text-[10px] font-bold text-sky-200">🐭 생쥐 전체 조종</button>
+                <button id="btnClaimAllCat" type="button" class="px-2 py-1 rounded bg-orange-500/20 hover:bg-orange-500/35 border border-orange-400/50 text-[10px] font-bold text-orange-200">🐱 고양이 전체 조종</button>
+                <button id="btnReleaseExtra" type="button" class="px-2 py-1 rounded bg-stone-800 hover:bg-stone-700 border border-stone-600 text-[10px] font-bold text-stone-300">🤖 1개만 조종</button>
+              </div>
             </div>
+            <div id="seatList" class="grid grid-cols-1 sm:grid-cols-2 gap-2"></div>
           </div>
-          <label class="flex items-center justify-between gap-2 pt-1.5 border-t border-stone-800 text-xs text-stone-200 cursor-pointer select-none">
-            <span>👁️ 보드에 탐지 위치 원 표시</span>
-            <input id="chkShowCatChecks" type="checkbox" checked class="w-4 h-4 accent-amber-500 rounded" />
-          </label>
+
+          <div class="flex gap-2">
+            <button id="btnLeaveLobby" class="px-4 py-3 rounded-xl bg-stone-800 hover:bg-red-500/30 border border-stone-600 hover:border-red-400 text-stone-200 font-bold text-sm">🚪 방 나가기</button>
+            <button id="btnStartOnline" class="hidden flex-1 py-3 rounded-xl bg-amber-500 hover:bg-amber-400 text-stone-950 font-extrabold text-sm">게임 시작하기 →</button>
+          </div>
+          <div id="waitHostHint" class="text-center text-xs text-stone-400">방장이 게임을 시작할 때까지 기다리는 중...</div>
         </div>
 
-        <div class="space-y-2">
-          <div class="flex flex-wrap items-center justify-between gap-1.5">
-            <div class="text-xs font-bold text-stone-300">자리 클릭으로 여러 캐릭터 직접 조종 / AI 전환</div>
-            <div class="flex gap-1">
-              <button id="btnClaimAllMouse" type="button" class="px-2 py-1 rounded bg-sky-500/20 hover:bg-sky-500/35 border border-sky-400/50 text-[10px] font-bold text-sky-200">🐭 생쥐 전체 조종</button>
-              <button id="btnClaimAllCat" type="button" class="px-2 py-1 rounded bg-orange-500/20 hover:bg-orange-500/35 border border-orange-400/50 text-[10px] font-bold text-orange-200">🐱 고양이 전체 조종</button>
-              <button id="btnReleaseExtra" type="button" class="px-2 py-1 rounded bg-stone-800 hover:bg-stone-700 border border-stone-600 text-[10px] font-bold text-stone-300">🤖 1개만 조종</button>
+        <div class="lg:col-span-5 space-y-3.5">
+          <div class="p-3 rounded-xl bg-stone-900/75 border border-stone-700 space-y-2">
+            <div class="flex items-center justify-between">
+              <span class="text-xs font-bold text-stone-200">👥 현재 방 접속자</span>
+              <span id="roomPlayerCount" class="text-[11px] text-amber-300 font-bold">0명</span>
             </div>
+            <div id="roomPlayerList" class="flex flex-wrap gap-1.5"></div>
           </div>
-          <div id="seatList" class="grid grid-cols-1 sm:grid-cols-2 gap-2"></div>
-        </div>
 
-        <div class="p-3 rounded-xl bg-stone-900/70 border border-stone-700 space-y-2">
-          <div class="flex items-center justify-between">
-            <span class="text-xs font-bold text-stone-300">👥 현재 방 접속자</span>
-            <span id="roomPlayerCount" class="text-[11px] text-stone-400">0명</span>
+          <div class="p-3 rounded-xl bg-stone-900/75 border border-stone-700 space-y-2">
+            <div class="flex items-center justify-between">
+              <span class="text-xs font-bold text-amber-300">💬 대기실 채팅</span>
+              <span class="text-[10px] text-stone-400">전체 대화</span>
+            </div>
+            <div id="waitChatBox" class="h-44 overflow-y-auto custom-scroll text-xs space-y-1 pr-0.5"></div>
+            <form id="waitChatForm" class="flex gap-1.5">
+              <input id="waitChatInput" type="text" maxlength="200" placeholder="대기실 메시지 입력..." class="flex-1 px-2.5 py-1.5 rounded-lg bg-stone-950 border border-stone-700 text-xs text-white outline-none focus:border-amber-400" />
+              <button type="submit" class="px-3 py-1.5 rounded-lg bg-amber-500 hover:bg-amber-400 text-stone-950 font-bold text-xs shrink-0">전송</button>
+            </form>
           </div>
-          <div id="roomPlayerList" class="flex flex-wrap gap-1.5"></div>
         </div>
-
-        <div class="flex gap-2">
-          <button id="btnLeaveLobby" class="px-4 py-3 rounded-xl bg-stone-800 hover:bg-red-500/30 border border-stone-600 hover:border-red-400 text-stone-200 font-bold text-sm">🚪 방 나가기</button>
-          <button id="btnStartOnline" class="hidden flex-1 py-3 rounded-xl bg-amber-500 hover:bg-amber-400 text-stone-950 font-extrabold text-sm">게임 시작하기 →</button>
-        </div>
-        <div id="waitHostHint" class="text-center text-xs text-stone-400">방장이 게임을 시작할 때까지 기다리는 중...</div>
       </div>
     </div>
   </section>

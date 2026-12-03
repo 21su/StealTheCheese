@@ -434,6 +434,8 @@ function resetToLobbyUI(toastMsg) {
   document.getElementById('entryForms').classList.remove('hidden');
   document.getElementById('waitingRoom').classList.add('hidden');
   document.getElementById('chatBox').innerHTML = '';
+  const waitChat = document.getElementById('waitChatBox');
+  if (waitChat) waitChat.innerHTML = '';
   if (toastMsg) showToast(toastMsg);
 }
 
@@ -441,15 +443,17 @@ socket.on('room:left', () => resetToLobbyUI('방에서 나왔습니다.'));
 socket.on('room:kicked', msg => resetToLobbyUI(msg || '방에서 내보내졌습니다.'));
 
 socket.on('chat:msg', msg => {
-  const box = document.getElementById('chatBox');
-  const div = document.createElement('div');
   const tag = msg.channel === 'public' ? '[전체]' : (msg.channel === 'mouse' ? '[🐭비밀]' : '[🐱팀]');
   const col = msg.channel === 'mouse' ? 'text-sky-300' : msg.channel === 'cat' ? 'text-orange-300' : 'text-stone-300';
-  div.className = 'p-1.5 rounded bg-stone-900/70';
-  div.innerHTML = `<span class="font-bold ${col}">${tag} ${msg.sender}:</span> <span class="text-stone-100"></span>`;
-  div.querySelector('span:last-child').textContent = msg.text;
-  box.appendChild(div);
-  box.scrollTop = box.scrollHeight;
+  [document.getElementById('chatBox'), document.getElementById('waitChatBox')].forEach(box => {
+    if (!box) return;
+    const div = document.createElement('div');
+    div.className = 'p-1.5 rounded bg-stone-900/70';
+    div.innerHTML = `<span class="font-bold ${col}">${tag} ${msg.sender}:</span> <span class="text-stone-100"></span>`;
+    div.querySelector('span:last-child').textContent = msg.text;
+    box.appendChild(div);
+    box.scrollTop = box.scrollHeight;
+  });
 });
 
 // === LOBBY & HEADER ACTIONS ===
@@ -949,6 +953,14 @@ document.getElementById('chatForm').addEventListener('submit', e => {
   const inp = document.getElementById('chatInput');
   if (!inp.value.trim()) return;
   socket.emit('chat:send', { channel: document.getElementById('chatChannel').value, text: inp.value });
+  inp.value = '';
+});
+
+document.getElementById('waitChatForm')?.addEventListener('submit', e => {
+  e.preventDefault();
+  const inp = document.getElementById('waitChatInput');
+  if (!inp || !inp.value.trim()) return;
+  socket.emit('chat:send', { channel: 'public', text: inp.value });
   inp.value = '';
 });
 
