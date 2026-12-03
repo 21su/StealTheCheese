@@ -28,8 +28,10 @@ function makeRoomCode() {
 function getRoomPublicLobby(room) {
   return {
     code: room.code,
+    title: room.roomTitle || `${room.code} 방`,
+    isPublic: room.isPublic !== false,
     hostToken: room.hostToken,
-    cheeseMode: room.cheeseMode || 'classic',
+    cheeseMode: 'three',
     showCatChecks: Boolean(room.showCatChecks),
     aiDifficulty: room.aiDifficulty || 'normal',
     started: Boolean(room.engine),
@@ -57,6 +59,28 @@ function scheduleRoomAI(room) {
       scheduleRoomAI(room);
     }
   }, 850);
+}
+
+function getPublicRoomList() {
+  const list = [];
+  rooms.forEach(room => {
+    if (room.isPublic === false) return;
+    const host = room.players.get(room.hostToken);
+    list.push({
+      code: room.code,
+      title: room.roomTitle || `${host?.name || '방장'}의 방`,
+      hostName: host?.name || '방장',
+      playerCount: room.players.size,
+      humanSeats: room.seats.filter(s => Boolean(s.token)).length,
+      started: Boolean(room.engine),
+      aiDifficulty: room.aiDifficulty || 'normal'
+    });
+  });
+  return list.sort((a, b) => Number(a.started) - Number(b.started));
+}
+
+function broadcastRoomList() {
+  io.emit('room:list', getPublicRoomList());
 }
 
 function broadcastRoom(room) {
@@ -106,6 +130,7 @@ function removePlayerFromRoom(socket) {
   if (room.players.size === 0) {
     if (room.aiTimer) clearTimeout(room.aiTimer);
     rooms.delete(code);
+    broadcastRoomList();
     return;
   }
   if (room.hostToken === token) {
@@ -113,19 +138,26 @@ function removePlayerFromRoom(socket) {
     if (nextPlayer) room.hostToken = nextPlayer.token;
   }
   broadcastRoom(room);
+  broadcastRoomList();
 }
 
 io.on('connection', socket => {
   socket.emit('meta:cards', { CAT_CARDS, MOUSE_CARDS });
+  socket.emit('room:list', getPublicRoomList());
+  socket.on('room:list', () => socket.emit('room:list', getPublicRoomList()));
 
-  socket.on('room:create', ({ playerName, token }) => {
+  socket.on('room:create', ({ playerName, token, isPublic = true, roomTitle = '' } = {}) => {
     removePlayerFromRoom(socket);
     const code = makeRoomCode();
     const pToken = token || crypto.randomBytes(8).toString('hex');
+    const cleanName = String(playerName || '').trim().slice(0, 14) || '방장';
+    const cleanTitle = String(roomTitle || '').trim().slice(0, 20) || `${cleanName}의 방`;
     const room = {
       code,
+      roomTitle: cleanTitle,
+      isPublic: isPublic !== false,
       hostToken: pToken,
-      cheeseMode: 'classic',
+      cheeseMode: 'three',
       showCatChecks: true,
       aiDifficulty: 'normal',
       engine: null,
@@ -144,6 +176,7 @@ io.on('connection', socket => {
     socket.join(code);
     socket.data = { roomCode: code, token: pToken };
     broadcastRoom(room);
+    broadcastRoomList();
   });
 
   socket.on('room:join', ({ code, playerName, token }) => {
@@ -175,6 +208,7 @@ io.on('connection', socket => {
     socket.join(clean);
     socket.data = { roomCode: clean, token: pToken };
     broadcastRoom(room);
+    broadcastRoomList();
   });
 
   socket.on('room:leave', () => {
@@ -254,13 +288,15 @@ io.on('connection', socket => {
     broadcastRoom(room);
   });
 
-  socket.on('room:setMode', ({ cheeseMode, showCatChecks, aiDifficulty }) => {
+  socket.on('room:setMode', ({ isPublic, roomTitle, showCatChecks, aiDifficulty } = {}) => {
     const room = rooms.get(socket.data?.roomCode);
     if (!room || room.engine || room.hostToken !== socket.data.token) return;
-    if (cheeseMode !== undefined) room.cheeseMode = cheeseMode === 'three' ? 'three' : 'classic';
+    if (isPublic !== undefined) room.isPublic = Boolean(isPublic);
+    if (typeof roomTitle === 'string' && roomTitle.trim()) room.roomTitle = roomTitle.trim().slice(0, 20);
     if (showCatChecks !== undefined) room.showCatChecks = Boolean(showCatChecks);
     if (['easy', 'normal', 'hard'].includes(aiDifficulty)) room.aiDifficulty = aiDifficulty;
     broadcastRoom(room);
+    broadcastRoomList();
   });
 
   socket.on('room:start', () => {
@@ -272,6 +308,7 @@ io.on('connection', socket => {
     };
     room.engine = new GameEngine(seatCfg, { cheeseMode: room.cheeseMode, showCatChecks: room.showCatChecks, aiDifficulty: room.aiDifficulty });
     broadcastRoom(room);
+    broadcastRoomList();
     scheduleRoomAI(room);
   });
 

@@ -99,7 +99,7 @@ class GameEngine {
     const goldDeck = shuffle(CAT_CARDS.gold.map(c => ({ ...c })));
 
     this.state = {
-      cheeseMode: options.cheeseMode === 'three' ? 'three' : 'classic',
+      cheeseMode: 'three',
       showCatChecks: Boolean(options.showCatChecks),
       aiDifficulty: ['easy', 'normal', 'hard'].includes(options.aiDifficulty) ? options.aiDifficulty : 'normal',
       stolenQuadsThisRound: [],

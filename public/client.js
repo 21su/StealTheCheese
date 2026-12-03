@@ -777,10 +777,45 @@ function renderSideDrawer(game, me) {
 
 document.getElementById('btnLeaveLobby').addEventListener('click', leaveCurrentRoom);
 
+function renderPublicRoomList(list) {
+  const box = document.getElementById('publicRoomList');
+  const cnt = document.getElementById('publicRoomCount');
+  if (!box) return;
+  const rooms = Array.isArray(list) ? list : [];
+  if (cnt) cnt.textContent = `${rooms.length}개`;
+  if (!rooms.length) {
+    box.innerHTML = '<div class="text-center text-stone-500 py-3">현재 열려 있는 공개 방이 없습니다.</div>';
+    return;
+  }
+  const diffMap = { easy: '쉬움', normal: '보통', hard: '어려움' };
+  box.innerHTML = rooms.map(r => `
+    <div class="p-2 rounded-xl bg-stone-900/80 border border-stone-700/80 flex items-center justify-between gap-2">
+      <div class="min-w-0">
+        <div class="flex items-center gap-1.5">
+          <span class="px-1.5 py-0.5 rounded bg-amber-500/20 border border-amber-400/50 text-amber-300 font-extrabold text-[10px] tracking-wider shrink-0">${r.code}</span>
+          <span class="font-bold text-white truncate">${escAttr(r.title)}</span>
+        </div>
+        <div class="text-[10px] text-stone-400 mt-0.5">방장: ${escAttr(r.hostName)} · 인원 ${r.playerCount}/5 · AI ${diffMap[r.aiDifficulty] || '보통'} · <span class="${r.started ? 'text-amber-300' : 'text-emerald-300'} font-bold">${r.started ? '게임 중(관전)' : '대기 중'}</span></div>
+      </div>
+      <button type="button" onclick="joinPublicRoom('${r.code}')" class="px-3 py-1.5 rounded-lg bg-sky-500 hover:bg-sky-400 text-stone-950 font-extrabold text-[11px] shrink-0">입장</button>
+    </div>`).join('');
+}
+
+window.joinPublicRoom = code => {
+  const name = document.getElementById('inpName').value.trim() || '참가자';
+  try { localStorage.setItem('stc_name', name); } catch {}
+  socket.emit('room:join', { code, playerName: name, token: getStoredToken() });
+};
+
+socket.on('room:list', list => renderPublicRoomList(list));
+document.getElementById('btnRefreshRooms')?.addEventListener('click', () => socket.emit('room:list'));
+
 document.getElementById('btnCreateRoom').addEventListener('click', () => {
   const name = document.getElementById('inpName').value.trim() || '방장';
+  const roomTitle = document.getElementById('inpRoomTitle')?.value.trim() || '';
+  const isPublic = document.getElementById('chkCreatePublic')?.checked !== false;
   try { localStorage.setItem('stc_name', name); } catch {}
-  socket.emit('room:create', { playerName: name, token: getStoredToken() });
+  socket.emit('room:create', { playerName: name, token: getStoredToken(), isPublic, roomTitle });
 });
 
 document.getElementById('btnJoinRoom').addEventListener('click', () => {
@@ -792,12 +827,6 @@ document.getElementById('btnJoinRoom').addEventListener('click', () => {
 });
 
 document.getElementById('btnStartOnline').addEventListener('click', () => socket.emit('room:start'));
-document.getElementById('btnModeClassic').addEventListener('click', () => {
-  if (roomState?.me?.isHost) socket.emit('room:setMode', { cheeseMode: 'classic' });
-});
-document.getElementById('btnModeThree').addEventListener('click', () => {
-  if (roomState?.me?.isHost) socket.emit('room:setMode', { cheeseMode: 'three' });
-});
 ['easy', 'normal', 'hard'].forEach(diff => {
   const id = diff === 'easy' ? 'btnDiffEasy' : diff === 'normal' ? 'btnDiffNormal' : 'btnDiffHard';
   document.getElementById(id)?.addEventListener('click', () => {
@@ -807,6 +836,10 @@ document.getElementById('btnModeThree').addEventListener('click', () => {
 document.getElementById('btnClaimAllMouse').addEventListener('click', () => socket.emit('room:claimTeamAll', { team: 'mouse' }));
 document.getElementById('btnClaimAllCat').addEventListener('click', () => socket.emit('room:claimTeamAll', { team: 'cat' }));
 document.getElementById('btnReleaseExtra').addEventListener('click', () => socket.emit('room:releaseExtraSeats'));
+document.getElementById('chkRoomPublic')?.addEventListener('change', e => {
+  if (roomState?.me?.isHost) socket.emit('room:setMode', { isPublic: e.target.checked });
+  else e.target.checked = roomState?.lobby?.isPublic !== false;
+});
 document.getElementById('chkShowCatChecks').addEventListener('change', e => {
   if (roomState?.me?.isHost) socket.emit('room:setMode', { showCatChecks: e.target.checked });
   else e.target.checked = Boolean(roomState?.lobby?.showCatChecks);
@@ -914,10 +947,6 @@ function renderAll() {
       </button>`;
     }).join('');
 
-    const isThree = lobby.cheeseMode === 'three';
-    document.getElementById('btnModeClassic').className = `p-2 rounded-lg border text-left transition ${!isThree ? 'bg-amber-500/20 border-amber-400' : 'bg-stone-900 border-stone-700 opacity-70'} ${me.isHost ? 'cursor-pointer hover:border-amber-400/70' : 'cursor-default'}`;
-    document.getElementById('btnModeThree').className = `p-2 rounded-lg border text-left transition ${isThree ? 'bg-amber-500/20 border-amber-400' : 'bg-stone-900 border-stone-700 opacity-70'} ${me.isHost ? 'cursor-pointer hover:border-amber-400/70' : 'cursor-default'}`;
-    document.getElementById('modeHint').textContent = me.isHost ? '클릭해 모드 변경' : (isThree ? '현재: 치즈 3개 모드' : '현재: 기본 모드');
     const aiDiff = lobby.aiDifficulty || 'normal';
     const diffLabels = { easy: '쉬움', normal: '보통', hard: '어려움' };
     const hintEl = document.getElementById('aiDiffHint');
@@ -928,6 +957,11 @@ function renderAll() {
       const active = aiDiff === d;
       b.className = `p-1.5 rounded-lg border text-center transition text-xs ${active ? 'bg-sky-500/25 border-sky-400 font-extrabold text-sky-200' : 'bg-stone-900 border-stone-700 font-bold text-stone-400 opacity-75'} ${me.isHost ? 'cursor-pointer hover:border-sky-400/70' : 'cursor-default'}`;
     });
+    const chkPublic = document.getElementById('chkRoomPublic');
+    if (chkPublic) {
+      chkPublic.checked = lobby.isPublic !== false;
+      chkPublic.disabled = !me.isHost;
+    }
     const chkChecks = document.getElementById('chkShowCatChecks');
     chkChecks.checked = Boolean(lobby.showCatChecks);
     chkChecks.disabled = !me.isHost;
@@ -948,7 +982,7 @@ function renderAll() {
   if (!localUI.sideDrawerOpen) document.getElementById('btnSideTab').classList.remove('hidden', 'opacity-0', 'pointer-events-none');
   document.getElementById('roundBadge').classList.remove('hidden');
   document.getElementById('phaseBadge').classList.remove('hidden');
-  document.getElementById('roundBadge').textContent = `${game.round} / 3 라운드${game.cheeseMode === 'three' ? ' · 치즈3' : ''}`;
+  document.getElementById('roundBadge').textContent = `${game.round} / 3 라운드`;
 
   const pLabels = {
     SETUP_CHEESE: '치즈 배치', SETUP_MICE: '생쥐 시작 위치', SETUP_CATS: '고양이 초기 배치',
@@ -1122,13 +1156,19 @@ function renderControls(game, me) {
           return `
             <div class="flex flex-col gap-0.5">
               <button ${avail ? '' : 'disabled'} onclick="toggleMCard('${mc.id}')" class="p-1.5 rounded-xl border text-center ${isSel ? 'bg-amber-500/25 border-amber-400' : 'bg-stone-900 border-stone-700'} ${avail ? 'hover:border-sky-400/60' : 'opacity-35'}">
-                ${ASSETS?.[mc.imgKey] ? `<img src="${ASSETS[mc.imgKey]}" class="h-24 w-auto mx-auto rounded-md mb-1 object-contain" />` : ''}
+                ${ASSETS?.[mc.imgKey] ? `<img src="${ASSETS[mc.imgKey]}" class="h-20 w-auto mx-auto rounded-md mb-1 object-contain" />` : ''}
                 <div class="text-[11px] font-bold text-white leading-tight">${mc.name}${avail > 1 ? ` <span class="text-amber-300">×${avail}</span>` : (!avail ? " (0)" : "")}</div>
               </button>
               <button onclick="zoomCard('${mc.imgKey}','생쥐 능력 카드','${escAttr(mc.name)}','${escAttr(mc.desc)}')" class="text-[10px] text-stone-400 hover:text-amber-300">설명 보기</button>
             </div>`;
         }).join('')}
       </div>
+      ${(() => {
+        const selCard = mCards.find(c => c.id === localUI.selectedMouseCard);
+        return selCard
+          ? `<div class="p-2 rounded-xl bg-amber-500/15 border border-amber-400/50 text-[11px] text-amber-100 leading-snug"><b class="text-amber-300">[${selCard.name}]</b> ${selCard.desc}</div>`
+          : `<div class="p-2 rounded-xl bg-stone-900/70 border border-stone-800 text-[11px] text-stone-400 leading-snug">특수 카드를 클릭하면 여기에 상세 효과가 표시되며, 보드에서 바로 이동할 수 있습니다.</div>`;
+      })()}
     `;
   } else if (game.phase === 'CAT_TURN') {
     inst.textContent = me.team === 'cat'
@@ -1150,18 +1190,22 @@ function renderControls(game, me) {
       return;
     }
     el.innerHTML = `
-      ${localUI.catMode === 'ability' && localUI.activeAbility ? `
-        <div class="p-2 rounded-xl bg-amber-500/15 border border-amber-400/60 text-xs text-amber-200 flex items-center justify-between gap-2">
-          <span>✨ 카드 능력 대상 칸/교차로를 보드에서 클릭하세요!</span>
-          <button onclick="cancelCatAbility()" class="px-2 py-1 rounded bg-stone-800 text-stone-200 font-bold text-[11px]">취소</button>
-        </div>` : ''}
-      ${localUI.controllingClone ? `
-        <div class="p-2 rounded-xl bg-purple-500/20 border border-purple-400/60 text-xs text-purple-200 font-bold">
-          🥷 분신 고양이 조종 중! 보라색 교차로 이동 후 수색/포획을 실행하세요.
-        </div>` : ''}
+      <div class="space-y-1.5">
+        ${game.cats.map(c => {
+          const isMine = (me.seatIndices || []).includes(c.id);
+          return `
+          <div onclick="${(!isMine || c.actedThisTurn) ? '' : `pickCat(${c.id})`}" class="p-2 rounded-xl border transition ${c.actedThisTurn ? 'bg-stone-900/40 border-stone-800 opacity-45' : isMine ? (localUI.selectedCatId === c.id ? 'bg-orange-500/25 border-orange-400 ring-1 ring-orange-300 cursor-pointer' : 'bg-orange-500/15 border-orange-500/60 cursor-pointer') : 'bg-stone-900/60 border-stone-800 opacity-75'}">
+            <div class="flex items-center justify-between">
+              <span class="text-xs font-bold text-white">${getCatDisplayName(c)} <span class="ml-1 text-[10px] px-1.5 py-0.5 rounded whitespace-nowrap ${isMine ? 'bg-orange-500 text-stone-950 font-extrabold' : 'bg-stone-800 text-stone-400'}">${isMine ? '내 말' : (c.isAI ? 'AI 팀원' : '팀원 말')}</span></span>
+              <span class="text-[11px] text-amber-300">${c.actedThisTurn ? '✓ 완료' : isMine ? '● 이동·행동 가능' : '조작 불가'}</span>
+            </div>
+            <div class="mt-1 flex flex-wrap gap-1">${renderCatCardBadges(c, isMine && !c.actedThisTurn)}</div>
+          </div>`;
+        }).join('')}
+      </div>
       ${localUI.selectedCatId !== null && localUI.catMoveEdge !== null ? `
         ${game.cats[localUI.selectedCatId]?.searchingThisTurn ? `
-          <div class="p-2.5 rounded-xl bg-emerald-500/15 border border-emerald-400/60 space-y-1.5">
+          <div class="p-2 rounded-xl bg-emerald-500/15 border border-emerald-400/60 space-y-1">
             <div class="flex items-center justify-between gap-2">
               <span class="text-xs font-bold text-emerald-300">🔍 단서 수색 진행 중</span>
               <button onclick="endCatSearchEarly()" class="px-3 py-1 rounded-lg bg-stone-800 hover:bg-stone-700 border border-stone-600 text-stone-100 font-extrabold text-xs">수색 그만하기 (턴 종료)</button>
@@ -1177,20 +1221,16 @@ function renderControls(game, me) {
             <button onclick="setCatSearchMode()" class="py-2 rounded-lg ${localUI.catMode === 'search' ? 'bg-emerald-500 text-stone-950' : 'bg-stone-800 hover:bg-stone-700 text-emerald-300 border border-emerald-500/40'} font-extrabold text-xs">🔍 ${localUI.controllingClone ? '분신 ' : ''}단서 수색 (한 칸씩)</button>
             <button onclick="setCatCaptureMode()" ${isCatUsingExtraMove(game, localUI.selectedCatId, localUI.catMoveEdge) ? 'disabled title="날쌘 걸음 3칸 추가 이동 시 포획 불가"' : ''} class="py-2 rounded-lg ${isCatUsingExtraMove(game, localUI.selectedCatId, localUI.catMoveEdge) ? 'bg-stone-900 text-stone-500 border border-stone-700 cursor-not-allowed opacity-50' : (localUI.catMode === 'capture' ? 'bg-red-500 text-white' : 'bg-stone-800 hover:bg-stone-700 text-red-300 border border-red-500/40')} font-extrabold text-xs">🎯 ${localUI.controllingClone ? '분신 ' : ''}포획 시도</button>
           </div>
-        `}` : `<div class="text-[11px] text-stone-400">행동할 고양이를 선택하면 이동 범위 가이드라인과 카드 [발동] 버튼이 활성화됩니다.</div>`}
-      <div class="space-y-1.5">
-        ${game.cats.map(c => {
-          const isMine = (me.seatIndices || []).includes(c.id);
-          return `
-          <div onclick="${(!isMine || c.actedThisTurn) ? '' : `pickCat(${c.id})`}" class="p-2 rounded-xl border transition ${c.actedThisTurn ? 'bg-stone-900/40 border-stone-800 opacity-45' : isMine ? (localUI.selectedCatId === c.id ? 'bg-orange-500/25 border-orange-400 ring-1 ring-orange-300 cursor-pointer' : 'bg-orange-500/15 border-orange-500/60 cursor-pointer') : 'bg-stone-900/60 border-stone-800 opacity-75'}">
-            <div class="flex items-center justify-between">
-              <span class="text-xs font-bold text-white">${getCatDisplayName(c)} <span class="ml-1 text-[10px] px-1.5 py-0.5 rounded whitespace-nowrap ${isMine ? 'bg-orange-500 text-stone-950 font-extrabold' : 'bg-stone-800 text-stone-400'}">${isMine ? '내 말' : (c.isAI ? 'AI 팀원' : '팀원 말')}</span></span>
-              <span class="text-[11px] text-amber-300">${c.actedThisTurn ? '✓ 완료' : isMine ? '● 이동·행동 가능' : '조작 불가'}</span>
-            </div>
-            <div class="mt-1 flex flex-wrap gap-1">${renderCatCardBadges(c, isMine && !c.actedThisTurn)}</div>
-          </div>`;
-        }).join('')}
-      </div>
+        `}` : `<div class="text-[11px] text-stone-400">행동할 고양이를 선택하면 이동 범위와 카드 [발동] 버튼이 활성화됩니다.</div>`}
+      ${localUI.catMode === 'ability' && localUI.activeAbility ? `
+        <div class="p-2 rounded-xl bg-amber-500/15 border border-amber-400/60 text-xs text-amber-200 flex items-center justify-between gap-2">
+          <span>✨ 카드 능력 대상 칸/교차로를 보드에서 클릭하세요!</span>
+          <button onclick="cancelCatAbility()" class="px-2 py-1 rounded bg-stone-800 text-stone-200 font-bold text-[11px]">취소</button>
+        </div>` : ''}
+      ${localUI.controllingClone ? `
+        <div class="p-2 rounded-xl bg-purple-500/20 border border-purple-400/60 text-xs text-purple-200 font-bold">
+          🥷 분신 고양이 조종 중! 보라색 교차로 이동 후 수색/포획을 실행하세요.
+        </div>` : ''}
     `;
   } else if (game.phase === 'DRAFT') {
     const picked = new Set(game.draftPickedCats || []);
