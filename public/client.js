@@ -457,7 +457,19 @@ function leaveCurrentRoom() {
   socket.emit('room:leave');
 }
 
-document.getElementById('btnLeaveRoom').addEventListener('click', leaveCurrentRoom);
+function openLeaveConfirm() {
+  if (!roomState?.lobby) return;
+  document.getElementById('leaveConfirmModal')?.classList.remove('hidden');
+}
+document.getElementById('btnLeaveRoom').addEventListener('click', openLeaveConfirm);
+document.getElementById('btnTopHome')?.addEventListener('click', openLeaveConfirm);
+document.getElementById('btnCancelLeave')?.addEventListener('click', () => {
+  document.getElementById('leaveConfirmModal')?.classList.add('hidden');
+});
+document.getElementById('btnConfirmLeave')?.addEventListener('click', () => {
+  document.getElementById('leaveConfirmModal')?.classList.add('hidden');
+  leaveCurrentRoom();
+});
 function renderCatChecksPanel(game) {
   const list = document.getElementById('catChecksList');
   const filterBar = document.getElementById('catChecksFilterBar');
@@ -775,7 +787,7 @@ function renderSideDrawer(game, me) {
   body.innerHTML = mouseSection + catSection;
 }
 
-document.getElementById('btnLeaveLobby').addEventListener('click', leaveCurrentRoom);
+document.getElementById('btnLeaveLobby').addEventListener('click', openLeaveConfirm);
 
 let latestRoomList = [];
 function renderPublicRoomList(list) {
@@ -801,6 +813,7 @@ function renderPublicRoomList(list) {
       <div class="min-w-0">
         <div class="flex items-center gap-2">
           <span class="px-2 py-0.5 rounded bg-amber-500/20 border border-amber-400/50 text-amber-300 font-extrabold text-[11px] tracking-wider shrink-0">${r.code}</span>
+          ${r.isLocked ? '<span class="px-1.5 py-0.5 rounded bg-red-500/20 border border-red-400/50 text-red-300 font-bold text-[10px] shrink-0">🔒 잠금</span>' : ''}
           <span class="text-sm font-bold text-white truncate">${escAttr(r.title)}</span>
         </div>
         <div class="text-[11px] text-stone-400 mt-1">방장: ${escAttr(r.hostName)} · 인원 ${r.playerCount}/5 · <span class="${r.started ? 'text-amber-300' : 'text-emerald-300'} font-bold">${r.started ? '게임 중(관전)' : '대기 중'}</span></div>
@@ -828,14 +841,57 @@ document.getElementById('btnOpenCreateModal')?.addEventListener('click', () => {
   });
 });
 
+let pendingPwRoomCode = null;
+socket.on('room:needPassword', ({ code, title } = {}) => {
+  pendingPwRoomCode = code;
+  const infoEl = document.getElementById('pwModalRoomInfo');
+  if (infoEl) infoEl.textContent = `[${code}] ${title || '잠금방'}에 입장하려면 비밀번호를 입력하세요.`;
+  const inp = document.getElementById('inpJoinPassword');
+  if (inp) inp.value = '';
+  document.getElementById('passwordJoinModal')?.classList.remove('hidden');
+  setTimeout(() => inp?.focus(), 50);
+});
+
+['btnClosePwModal', 'btnCancelPwModal'].forEach(id => {
+  document.getElementById(id)?.addEventListener('click', () => {
+    pendingPwRoomCode = null;
+    document.getElementById('passwordJoinModal')?.classList.add('hidden');
+  });
+});
+
+function submitPasswordJoin() {
+  if (!pendingPwRoomCode) return;
+  const pw = (document.getElementById('inpJoinPassword')?.value || '').trim();
+  if (!pw) return showToast('비밀번호를 입력하세요.');
+  const name = document.getElementById('inpName').value.trim() || '참가자';
+  try { localStorage.setItem('stc_name', name); } catch {}
+  document.getElementById('passwordJoinModal')?.classList.add('hidden');
+  socket.emit('room:join', { code: pendingPwRoomCode, playerName: name, token: getStoredToken(), password: pw });
+}
+document.getElementById('btnConfirmPwJoin')?.addEventListener('click', submitPasswordJoin);
+document.getElementById('inpJoinPassword')?.addEventListener('keydown', e => {
+  if (e.key === 'Enter') { e.preventDefault(); submitPasswordJoin(); }
+});
+
+document.getElementById('chkCreateLocked')?.addEventListener('change', e => {
+  document.getElementById('wrapCreatePassword')?.classList.toggle('hidden', !e.target.checked);
+  if (e.target.checked) setTimeout(() => document.getElementById('inpCreatePassword')?.focus(), 50);
+});
+
 document.getElementById('btnCreateRoom').addEventListener('click', () => {
   const name = document.getElementById('inpName').value.trim() || '방장';
   const roomTitle = document.getElementById('inpRoomTitle')?.value.trim() || '';
-  const isPublic = document.getElementById('chkCreatePublic')?.checked !== false;
+  const isLocked = Boolean(document.getElementById('chkCreateLocked')?.checked);
+  const password = (document.getElementById('inpCreatePassword')?.value || '').trim();
+  if (isLocked && !password) {
+    showToast('잠금방 비밀번호를 입력하세요.');
+    document.getElementById('inpCreatePassword')?.focus();
+    return;
+  }
   const showCatChecks = document.getElementById('chkCreateShowChecks')?.checked !== false;
   try { localStorage.setItem('stc_name', name); } catch {}
   document.getElementById('createRoomModal')?.classList.add('hidden');
-  socket.emit('room:create', { playerName: name, token: getStoredToken(), isPublic, roomTitle, showCatChecks });
+  socket.emit('room:create', { playerName: name, token: getStoredToken(), isLocked, password, roomTitle, showCatChecks });
 });
 
 document.getElementById('btnJoinRoom').addEventListener('click', () => {
@@ -850,9 +906,25 @@ document.getElementById('btnStartOnline').addEventListener('click', () => socket
 document.getElementById('btnClaimAllMouse').addEventListener('click', () => socket.emit('room:claimTeamAll', { team: 'mouse' }));
 document.getElementById('btnClaimAllCat').addEventListener('click', () => socket.emit('room:claimTeamAll', { team: 'cat' }));
 document.getElementById('btnReleaseExtra').addEventListener('click', () => socket.emit('room:releaseExtraSeats'));
-document.getElementById('chkRoomPublic')?.addEventListener('change', e => {
-  if (roomState?.me?.isHost) socket.emit('room:setMode', { isPublic: e.target.checked });
-  else e.target.checked = roomState?.lobby?.isPublic !== false;
+document.getElementById('chkRoomLocked')?.addEventListener('change', e => {
+  if (!roomState?.me?.isHost) {
+    e.target.checked = Boolean(roomState?.lobby?.isLocked);
+    return;
+  }
+  if (!e.target.checked) {
+    document.getElementById('wrapWaitPassword')?.classList.add('hidden');
+    socket.emit('room:setMode', { isLocked: false });
+  } else {
+    document.getElementById('wrapWaitPassword')?.classList.remove('hidden');
+    setTimeout(() => document.getElementById('inpWaitPassword')?.focus(), 50);
+  }
+});
+document.getElementById('btnApplyWaitPassword')?.addEventListener('click', () => {
+  if (!roomState?.me?.isHost) return;
+  const pw = (document.getElementById('inpWaitPassword')?.value || '').trim();
+  if (!pw) return showToast('비밀번호를 입력하세요.');
+  socket.emit('room:setMode', { isLocked: true, password: pw });
+  showToast('잠금방 비밀번호가 설정되었습니다.');
 });
 document.getElementById('chkShowCatChecks').addEventListener('change', e => {
   if (roomState?.me?.isHost) socket.emit('room:setMode', { showCatChecks: e.target.checked });
@@ -975,10 +1047,14 @@ function renderAll() {
         </div>
       </div>`;
     }).join('');
-    const chkPublic = document.getElementById('chkRoomPublic');
-    if (chkPublic) {
-      chkPublic.checked = lobby.isPublic !== false;
-      chkPublic.disabled = !me.isHost;
+    const chkLocked = document.getElementById('chkRoomLocked');
+    const wrapWaitPw = document.getElementById('wrapWaitPassword');
+    if (chkLocked) {
+      chkLocked.checked = Boolean(lobby.isLocked);
+      chkLocked.disabled = !me.isHost;
+    }
+    if (wrapWaitPw) {
+      wrapWaitPw.classList.toggle('hidden', !lobby.isLocked || !me.isHost);
     }
     const chkChecks = document.getElementById('chkShowCatChecks');
     chkChecks.checked = Boolean(lobby.showCatChecks);

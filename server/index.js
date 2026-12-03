@@ -29,7 +29,7 @@ function getRoomPublicLobby(room) {
   return {
     code: room.code,
     title: room.roomTitle || `${room.code} 방`,
-    isPublic: room.isPublic !== false,
+    isLocked: Boolean(room.isLocked),
     hostToken: room.hostToken,
     cheeseMode: 'three',
     showCatChecks: Boolean(room.showCatChecks),
@@ -65,12 +65,12 @@ function scheduleRoomAI(room) {
 function getPublicRoomList() {
   const list = [];
   rooms.forEach(room => {
-    if (room.isPublic === false) return;
     const host = room.players.get(room.hostToken);
     list.push({
       code: room.code,
       title: room.roomTitle || `${host?.name || '방장'}의 방`,
       hostName: host?.name || '방장',
+      isLocked: Boolean(room.isLocked),
       playerCount: room.players.size,
       humanSeats: room.seats.filter(s => Boolean(s.token)).length,
       started: Boolean(room.engine),
@@ -146,7 +146,12 @@ io.on('connection', socket => {
   socket.emit('room:list', getPublicRoomList());
   socket.on('room:list', () => socket.emit('room:list', getPublicRoomList()));
 
-  socket.on('room:create', ({ playerName, token, isPublic = true, roomTitle = '', showCatChecks = true } = {}) => {
+  socket.on('room:create', ({ playerName, token, isLocked = false, password = '', roomTitle = '', showCatChecks = true } = {}) => {
+    const locked = Boolean(isLocked);
+    const cleanPw = String(password || '').trim().slice(0, 20);
+    if (locked && !cleanPw) {
+      return socket.emit('room:error', '잠금방 비밀번호를 입력하세요.');
+    }
     removePlayerFromRoom(socket);
     const code = makeRoomCode();
     const pToken = token || crypto.randomBytes(8).toString('hex');
@@ -155,7 +160,8 @@ io.on('connection', socket => {
     const room = {
       code,
       roomTitle: cleanTitle,
-      isPublic: isPublic !== false,
+      isLocked: locked,
+      password: locked ? cleanPw : '',
       hostToken: pToken,
       cheeseMode: 'three',
       showCatChecks: showCatChecks !== false,
@@ -179,11 +185,21 @@ io.on('connection', socket => {
     broadcastRoomList();
   });
 
-  socket.on('room:join', ({ code, playerName, token }) => {
+  socket.on('room:join', ({ code, playerName, token, password = '' } = {}) => {
     const clean = String(code || '').trim().toUpperCase();
     const room = rooms.get(clean);
     if (!room) return socket.emit('room:error', '존재하지 않는 방 코드입니다.');
     const pToken = token || crypto.randomBytes(8).toString('hex');
+
+    if (!room.players.has(pToken) && room.isLocked) {
+      const cleanPw = String(password || '').trim();
+      if (!cleanPw) {
+        return socket.emit('room:needPassword', { code: room.code, title: room.roomTitle });
+      }
+      if (cleanPw !== room.password) {
+        return socket.emit('room:error', '비밀번호가 일치하지 않습니다.');
+      }
+    }
 
     if (room.players.has(pToken)) {
       const existing = room.players.get(pToken);
@@ -298,10 +314,21 @@ io.on('connection', socket => {
     broadcastRoom(room);
   });
 
-  socket.on('room:setMode', ({ isPublic, roomTitle, showCatChecks, aiDifficulty } = {}) => {
+  socket.on('room:setMode', ({ isLocked, password, roomTitle, showCatChecks, aiDifficulty } = {}) => {
     const room = rooms.get(socket.data?.roomCode);
     if (!room || room.engine || room.hostToken !== socket.data.token) return;
-    if (isPublic !== undefined) room.isPublic = Boolean(isPublic);
+    if (isLocked !== undefined) {
+      const nextLocked = Boolean(isLocked);
+      if (nextLocked) {
+        const cleanPw = String(password || room.password || '').trim().slice(0, 20);
+        if (!cleanPw) return socket.emit('room:error', '잠금방 비밀번호를 입력하세요.');
+        room.isLocked = true;
+        room.password = cleanPw;
+      } else {
+        room.isLocked = false;
+        room.password = '';
+      }
+    }
     if (typeof roomTitle === 'string' && roomTitle.trim()) room.roomTitle = roomTitle.trim().slice(0, 20);
     if (showCatChecks !== undefined) room.showCatChecks = Boolean(showCatChecks);
     if (['easy', 'normal', 'hard'].includes(aiDifficulty)) room.aiDifficulty = aiDifficulty;

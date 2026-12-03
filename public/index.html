@@ -12,11 +12,13 @@
   <header class="sticky top-0 z-30 bg-[#18120e]/90 backdrop-blur-md border-b border-amber-500/25 px-4 py-2 shadow-lg">
     <div class="max-w-[1840px] w-full mx-auto flex flex-wrap items-center justify-between gap-2">
       <div class="flex items-center gap-2.5">
-        <img src="/img/logo_emblem.webp" alt="로고" class="w-9 h-9 rounded-full object-cover border border-amber-400/60 shadow-md shrink-0" />
-        <div>
-          <h1 class="text-sm sm:text-base font-extrabold text-amber-300 leading-tight">치즈를 훔쳐라! 온라인</h1>
-          <div id="roomMeta" class="text-[11px] text-stone-400">서버 연결 중...</div>
-        </div>
+        <button id="btnTopHome" type="button" class="flex items-center gap-2.5 text-left hover:opacity-85 transition cursor-pointer">
+          <img src="/img/logo_emblem.webp" alt="로고" class="w-9 h-9 rounded-full object-cover border border-amber-400/60 shadow-md shrink-0" />
+          <div>
+            <h1 class="text-sm sm:text-base font-extrabold text-amber-300 leading-tight">치즈를 훔쳐라! 온라인</h1>
+            <div id="roomMeta" class="text-[11px] text-stone-400">서버 연결 중...</div>
+          </div>
+        </button>
         <span id="roundBadge" class="hidden px-2.5 py-0.5 rounded-full text-xs font-bold bg-amber-500/20 text-amber-300 border border-amber-500/40"></span>
         <span id="phaseBadge" class="hidden px-2.5 py-0.5 rounded-full text-xs font-bold bg-sky-500/20 text-sky-300 border border-sky-500/40"></span>
       </div>
@@ -49,7 +51,7 @@
       <img src="/img/title_banner.webp" alt="치즈를 훔쳐라!" class="w-full max-w-[540px] h-auto object-contain drop-shadow-[0_14px_28px_rgba(0,0,0,0.85)]" />
     </div>
 
-    <div class="lobby-board-card max-w-3xl w-full p-5 sm:p-6 space-y-4">
+    <div class="lobby-board-card max-w-[55rem] w-full p-5 sm:p-6 space-y-4">
       <div class="flex flex-wrap items-center justify-between gap-2 border-b border-amber-500/20 pb-2.5">
         <h3 class="text-base sm:text-lg font-extrabold text-amber-200">🏠 멀티 로비</h3>
         <p class="text-xs text-stone-300/85">최대 5명 실시간 접속 · 빈 자리는 AI 자동 참여</p>
@@ -99,10 +101,16 @@
         </div>
 
         <div class="p-3 rounded-xl bg-stone-900/70 border border-stone-700 space-y-2">
-          <label class="flex items-center justify-between gap-2 text-xs text-stone-200 cursor-pointer select-none">
-            <span>🌐 공개 방 설정 <span class="text-[10px] text-stone-400">(끄면 코드로만 입장)</span></span>
-            <input id="chkRoomPublic" type="checkbox" checked class="w-4 h-4 accent-amber-500 rounded" />
-          </label>
+          <div class="space-y-1.5">
+            <label class="flex items-center justify-between gap-2 text-xs text-stone-200 cursor-pointer select-none">
+              <span>🔒 비밀번호 잠금방</span>
+              <input id="chkRoomLocked" type="checkbox" class="w-4 h-4 accent-amber-500 rounded" />
+            </label>
+            <div id="wrapWaitPassword" class="hidden flex gap-1.5">
+              <input id="inpWaitPassword" type="password" maxlength="20" placeholder="비밀번호 입력" class="flex-1 px-2.5 py-1 rounded-lg bg-stone-900 border border-stone-700 text-xs text-white outline-none focus:border-amber-400" />
+              <button id="btnApplyWaitPassword" type="button" class="px-2.5 py-1 rounded-lg bg-amber-500 hover:bg-amber-400 text-stone-950 font-bold text-xs shrink-0">적용</button>
+            </div>
+          </div>
           <label class="flex items-center justify-between gap-2 pt-1.5 border-t border-stone-800 text-xs text-stone-200 cursor-pointer select-none">
             <span>👁️ 보드에 탐지 위치 원 표시</span>
             <input id="chkShowCatChecks" type="checkbox" checked class="w-4 h-4 accent-amber-500 rounded" />
@@ -138,7 +146,7 @@
         <canvas id="gameCanvas"></canvas>
         <div id="boardTooltip" class="hidden pointer-events-none absolute z-20 px-2.5 py-1 rounded-lg bg-stone-950/90 border border-amber-500/40 text-xs text-stone-100 shadow-lg whitespace-nowrap"></div>
       </div>
-      <div class="w-full max-w-[min(100%,calc(100vh-102px))] flex flex-wrap items-center justify-center gap-x-3 gap-y-1 text-[11px] text-stone-400 px-1">
+      <div class="w-full max-w-[min(100%,calc(100vh-102px))] flex flex-wrap items-center justify-center gap-x-3.5 gap-y-1 text-[11px] font-bold text-black bg-amber-50/90 px-3 py-1 rounded-full shadow-md border border-amber-300/60">
         <span class="flex items-center gap-1"><span class="w-2.5 h-2.5 rounded-full bg-sky-400 inline-block"></span>생쥐 이동</span>
         <span class="flex items-center gap-1"><span class="w-2.5 h-2.5 rounded-full bg-orange-400 inline-block"></span>고양이 교차로</span>
         <span class="flex items-center gap-1"><span class="w-2.5 h-2.5 rounded-full bg-emerald-400 inline-block"></span>수색 대상</span>
@@ -234,10 +242,15 @@
           <label class="block text-xs font-bold text-stone-300 mb-1">방 제목 (선택)</label>
           <input id="inpRoomTitle" type="text" maxlength="20" placeholder="비우면 닉네임 방 생성" class="w-full px-3 py-2 rounded-xl bg-stone-900 border border-stone-700 text-sm text-white outline-none focus:border-amber-400" />
         </div>
-        <label class="flex items-center justify-between gap-2 px-3 py-2.5 rounded-xl bg-stone-900/70 border border-stone-700 text-xs text-stone-200 cursor-pointer select-none">
-          <span>🌐 공개 방으로 만들기 <span class="text-[10px] text-stone-400">(로비 목록에 노출)</span></span>
-          <input id="chkCreatePublic" type="checkbox" checked class="w-4 h-4 accent-amber-500 rounded" />
-        </label>
+        <div class="space-y-2">
+          <label class="flex items-center justify-between gap-2 px-3 py-2.5 rounded-xl bg-stone-900/70 border border-stone-700 text-xs text-stone-200 cursor-pointer select-none">
+            <span>🔒 비밀번호 잠금방으로 만들기</span>
+            <input id="chkCreateLocked" type="checkbox" class="w-4 h-4 accent-amber-500 rounded" />
+          </label>
+          <div id="wrapCreatePassword" class="hidden">
+            <input id="inpCreatePassword" type="password" maxlength="20" placeholder="방 비밀번호 입력" class="w-full px-3 py-2 rounded-xl bg-stone-900 border border-amber-500/50 text-sm text-white outline-none focus:border-amber-400" />
+          </div>
+        </div>
         <label class="flex items-center justify-between gap-2 px-3 py-2.5 rounded-xl bg-stone-900/70 border border-stone-700 text-xs text-stone-200 cursor-pointer select-none">
           <span>👁️ 보드에 탐지 위치 원 표시</span>
           <input id="chkCreateShowChecks" type="checkbox" checked class="w-4 h-4 accent-amber-500 rounded" />
@@ -246,6 +259,35 @@
       <div class="flex gap-2 pt-1">
         <button id="btnCancelCreateModal" type="button" class="px-4 py-2.5 rounded-xl bg-stone-800 hover:bg-stone-700 text-xs font-bold text-stone-200">취소</button>
         <button id="btnCreateRoom" type="button" class="flex-1 py-2.5 rounded-xl bg-amber-500 hover:bg-amber-400 text-stone-950 font-extrabold text-sm">방 생성하기</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- Password Join Modal -->
+  <div id="passwordJoinModal" onclick="if(event.target===this)this.classList.add('hidden')" class="fixed inset-0 z-[59] hidden bg-black/80 backdrop-blur-sm flex items-center justify-center p-4">
+    <div class="modal-themed max-w-sm w-full p-5 space-y-4">
+      <div class="flex items-center justify-between">
+        <h3 class="text-base font-extrabold text-amber-300">🔒 비밀번호 입력</h3>
+        <button id="btnClosePwModal" type="button" class="px-2.5 py-1 rounded-lg bg-stone-800 hover:bg-stone-700 text-xs font-bold text-stone-300">닫기 ✕</button>
+      </div>
+      <div id="pwModalRoomInfo" class="text-xs text-stone-300"></div>
+      <input id="inpJoinPassword" type="password" maxlength="20" placeholder="비밀번호를 입력하세요" class="w-full px-3 py-2 rounded-xl bg-stone-900 border border-stone-700 text-sm text-white outline-none focus:border-amber-400" />
+      <div class="flex gap-2">
+        <button id="btnCancelPwModal" type="button" class="px-4 py-2 rounded-xl bg-stone-800 hover:bg-stone-700 text-xs font-bold text-stone-200">취소</button>
+        <button id="btnConfirmPwJoin" type="button" class="flex-1 py-2 rounded-xl bg-sky-500 hover:bg-sky-400 text-stone-950 font-extrabold text-sm">입장하기</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- Leave Room Confirm Modal -->
+  <div id="leaveConfirmModal" onclick="if(event.target===this)this.classList.add('hidden')" class="fixed inset-0 z-[65] hidden bg-black/80 backdrop-blur-sm flex items-center justify-center p-4">
+    <div class="modal-themed max-w-sm w-full p-5 space-y-4 text-center">
+      <div class="text-2xl">🚪</div>
+      <h3 class="text-base font-extrabold text-amber-300">방을 나가시겠습니까?</h3>
+      <p class="text-xs text-stone-300">현재 참여 중인 방에서 나와 메인 로비로 이동합니다.</p>
+      <div class="flex gap-2 pt-1">
+        <button id="btnCancelLeave" type="button" class="flex-1 py-2.5 rounded-xl bg-stone-800 hover:bg-stone-700 text-xs font-bold text-stone-200">취소</button>
+        <button id="btnConfirmLeave" type="button" class="flex-1 py-2.5 rounded-xl bg-red-500 hover:bg-red-400 text-white font-extrabold text-xs">방 나가기</button>
       </div>
     </div>
   </div>

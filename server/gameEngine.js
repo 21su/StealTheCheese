@@ -862,6 +862,7 @@ class GameEngine {
       const maxTurns = this.getMaxTurns();
       if (this.state.turn >= maxTurns) {
         this.addLog(`⏰ ${maxTurns}턴 제한 시간 초과! 고양이 팀이 승리했습니다.`, 'fail');
+        this.setActionPopup(`⏰ ${this.state.round}라운드 종료! ${maxTurns}턴 초과로 고양이 팀 승리!`, 'fail');
         this.state.phase = 'GAME_OVER';
         this.state.winner = 'cat';
         this.state.winReason = `${this.state.round}라운드 제한 시간(${maxTurns}턴) 초과로 고양이 팀이 승리했습니다!`;
@@ -876,7 +877,9 @@ class GameEngine {
 
   handleRoundClear() {
     this.addLog(`🎉 ${this.state.round}라운드 클리어!! 생쥐 팀이 치즈 2개를 모두 배달했습니다!`, 'escape');
+    this.setActionPopup(`🎉 ${this.state.round}라운드 종료! 생쥐 팀이 치즈 2개를 모두 배달했습니다!`, 'escape');
     if (this.state.round >= 3) {
+      this.setActionPopup(`🏆 3라운드 종료! 생쥐 팀 최종 승리!`, 'escape');
       this.state.phase = 'GAME_OVER';
       this.state.winner = 'mouse';
       this.state.winReason = '생쥐 팀이 총 3라운드를 모두 완수하여 최종 승리했습니다!';
