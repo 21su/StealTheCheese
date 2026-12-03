@@ -797,7 +797,7 @@ function renderPublicRoomList(list) {
     return;
   }
   box.innerHTML = filtered.map(r => `
-    <div class="p-2.5 rounded-xl bg-stone-950/70 border border-stone-700/80 hover:border-amber-400/50 transition flex items-center justify-between gap-2.5">
+    <div class="p-2.5 rounded-xl bg-stone-950/55 backdrop-blur-[2px] border border-amber-500/25 hover:border-amber-400/60 transition flex items-center justify-between gap-2.5">
       <div class="min-w-0">
         <div class="flex items-center gap-2">
           <span class="px-2 py-0.5 rounded bg-amber-500/20 border border-amber-400/50 text-amber-300 font-extrabold text-[11px] tracking-wider shrink-0">${r.code}</span>
