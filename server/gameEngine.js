@@ -1,5 +1,6 @@
 const fs = require('fs');
 const path = require('path');
+const { createAIEngine } = require('./aiEngine');
 
 const GRAPH = JSON.parse(
   fs.readFileSync(path.join(__dirname, '../public/data/board_graph.json'), 'utf8')
@@ -70,13 +71,16 @@ GRAPH.edges.forEach(e => {
 const RED_EDGES = GRAPH.edges.filter(e => e.red).map(e => e.id);
 const HOLES = [2, 9, 142, 149];
 const QUAD_LETTERS = ['A', 'B', 'C', 'D'];
-const OPPOSITE_HOLE = { 2: 149, 149: 2, 9: 142, 142: 9 };
+const OPPOSITE_HOLE = { 2: 142, 142: 2, 9: 149, 149: 9 };
 const QUAD_START_BLACKS = {
   0: [1, 2, 3, 11, 12, 13],
   1: [8, 9, 10, 18, 19, 20],
   2: [131, 132, 133, 141, 142, 143],
   3: [138, 139, 140, 148, 149, 150]
 };
+const AI = createAIEngine({ GRAPH, NODES, EDGES, NODE_ADJ, EDGE_ADJ, RED_EDGES, QUAD_START_BLACKS });
+const MOUSE_PERSONAS = ['rush', 'detour'];
+const CAT_PERSONAS = ['bold_search', 'careful_search', 'bold_capture'];
 const WALL_ADJ = GRAPH.wallAdj;
 
 function shuffle(arr) {
@@ -97,6 +101,9 @@ class GameEngine {
     this.state = {
       cheeseMode: options.cheeseMode === 'three' ? 'three' : 'classic',
       showCatChecks: Boolean(options.showCatChecks),
+      aiDifficulty: ['easy', 'normal', 'hard'].includes(options.aiDifficulty) ? options.aiDifficulty : 'normal',
+      stolenQuadsThisRound: [],
+      lastBellAlert: null,
       round: 1,
       turn: 1,
       phase: 'SETUP_CHEESE', // SETUP_CHEESE, SETUP_MICE, SETUP_CATS, MOUSE_TURN, CAT_TURN, DRAFT, GAME_OVER
@@ -117,6 +124,7 @@ class GameEngine {
         id: i,
         name: seats.mice[i]?.name || (i === 0 ? '생쥐 A' : '생쥐 B'),
         isAI: Boolean(seats.mice[i]?.isAI),
+        aiPersona: MOUSE_PERSONAS[Math.floor(Math.random() * MOUSE_PERSONAS.length)],
         img: `mouse_${i + 1}`,
         pos: null,
         hasCheese: false,
@@ -134,6 +142,7 @@ class GameEngine {
         id: i,
         name: seats.cats[i]?.name || `고양이 ${i + 1}`,
         isAI: Boolean(seats.cats[i]?.isAI),
+        aiPersona: CAT_PERSONAS[Math.floor(Math.random() * CAT_PERSONAS.length)],
         img: `cat_${i + 1}`,
         edgeId: null,
         cards: [bronzeDeck.pop()],
@@ -229,18 +238,24 @@ class GameEngine {
     return null;
   }
 
-  getEdgeQuadrant(edgeId) {
+  getEdgeQuadrants(edgeId) {
     const e = EDGES[edgeId];
-    if (!e) return 0;
-    const nid = e.adjNodes ? e.adjNodes[0] : e.u;
-    return NODES[nid].q;
+    if (!e) return [0];
+    const nids = e.adjNodes || [e.u, e.v];
+    return Array.from(new Set(nids.map(nid => NODES[nid].q)));
+  }
+
+  getEdgeQuadrant(edgeId) {
+    return this.getEdgeQuadrants(edgeId)[0];
   }
 
   catHasLonelyBonus(cat, overrideEdgeId = null) {
     const eid = overrideEdgeId !== null ? overrideEdgeId : cat?.edgeId;
     if (!this.catHasCard(cat, 'bronze_4') || eid === null || eid === undefined) return false;
-    const myQ = this.getEdgeQuadrant(eid);
-    return !this.state.cats.some(o => o.id !== cat.id && o.edgeId !== null && this.getEdgeQuadrant(o.edgeId) === myQ);
+    const myQs = new Set(this.getEdgeQuadrants(eid));
+    return !this.state.cats.some(o =>
+      o.id !== cat.id && o.edgeId !== null && this.getEdgeQuadrants(o.edgeId).some(q => myQs.has(q))
+    );
   }
 
   getCatLonelyExtraNodes(cat, overrideEdgeId = null) {
@@ -495,6 +510,7 @@ class GameEngine {
       m.log.push(`${this.state.turn}턴: #${prev} → #${m.pos}${cardNote}`);
 
       if (this.state.bellNode && m.pos === this.state.bellNode) {
+        this.state.lastBellAlert = { nodeId: m.pos, round: this.state.round, turn: this.state.turn };
         this.addLog(`🔔 [쥐목에 방울 달기] 발동! 생쥐가 #${this.state.bellNode}번 칸을 지났습니다!`);
       }
 
@@ -503,6 +519,7 @@ class GameEngine {
         ch.stolenBy = m.id;
         m.hasCheese = true;
         m.stolenQuad = ch.quad;
+        this.state.stolenQuadsThisRound.push({ quad: ch.quad, turn: this.state.turn });
         const prevTurn = this.state.turn;
         this.state.turn = Math.max(1, this.state.turn - 3);
         const qLabel = QUAD_LETTERS[ch.quad] || '?';
@@ -724,7 +741,11 @@ class GameEngine {
       this.finishCat(catId);
     } else if (actionType === 'search') {
       // Used by AI: search adjacent nodes one by one, stopping immediately on first clue hit!
-      const validTargets = shuffle(targetNodes.filter(nid => allowedSearch.includes(nid)));
+      const batchAllowed = new Set(baseAdj);
+      if (!isClone && this.catHasLonelyBonus(cat, edgeId)) {
+        baseAdj.forEach(s => (NODE_ADJ[s] || []).forEach(({ to }) => batchAllowed.add(to)));
+      }
+      const validTargets = targetNodes.filter(nid => batchAllowed.has(nid));
       if (!validTargets.length) return { error: '수색할 인접 칸을 1곳 이상 선택하세요.' };
       const activeTrails = new Set();
       this.state.mice.forEach(m => { if (!m.delivered) m.trail.forEach(t => activeTrails.add(t)); });
@@ -900,6 +921,7 @@ class GameEngine {
     // Keep catCheckedNodes across all rounds so full-game detection history is preserved
     this.state.specialTrackMarks = {};
     this.state.usedHolesThisRound = [];
+    this.state.stolenQuadsThisRound = [];
     this.state.bellNode = null;
     // Reset all cats back to central red starting intersections each round
     const resetReds = shuffle(RED_EDGES);
@@ -967,18 +989,16 @@ class GameEngine {
   stepSingleAI() {
     if (!this.hasPendingAI()) return false;
     if (this.state.phase === 'SETUP_CHEESE') {
-      const availQ = this.state.relocateAllowedQuads
-        ? this.state.relocateAllowedQuads.filter(q => !this.state.cheeses.some(c => c.quad === q))
-        : shuffle([0, 1, 2, 3]).filter(q => !this.state.cheeses.some(c => c.quad === q));
-      if (!availQ.length) return false;
-      const whites = GRAPH.nodes.filter(n => n.q === availQ[0] && n.type === 'white');
-      this.placeCheese(whites[Math.floor(Math.random() * whites.length)].id);
+      const nid = AI.pickCheeseNode(this);
+      if (nid === null) return false;
+      this.placeCheese(nid);
       return true;
     }
     if (this.state.phase === 'SETUP_MICE') {
       const m = this.state.mice[this.state.setupMouseIdx];
-      const opts = QUAD_START_BLACKS[m.allowedStartQuad].filter(nid => nid !== this.state.mice[1 - m.id].pos);
-      this.placeMouseStart(opts[Math.floor(Math.random() * opts.length)]);
+      const nid = AI.pickMouseStart(this, m);
+      if (nid === null) return false;
+      this.placeMouseStart(nid);
       return true;
     }
     if (this.state.phase === 'SETUP_CATS') {
@@ -989,13 +1009,13 @@ class GameEngine {
     if (this.state.phase === 'MOUSE_TURN') {
       const aiMouse = this.state.mice.find(m => m.isAI && !m.delivered && !m.movedThisTurn);
       if (aiMouse) {
-        const legal = this.getMouseLegalMoves(aiMouse.id, null);
-        const pick = legal.length ? legal[Math.floor(Math.random() * legal.length)] : aiMouse.pos;
-        aiMouse.pendingPos = pick;
+        const chosen = AI.chooseMouseMove(this, aiMouse);
+        aiMouse.pendingPos = chosen.nodeId;
+        aiMouse.pendingCard = chosen.cardType || null;
         aiMouse.movedThisTurn = true;
         return true;
       }
-      if (this.state.mice.every(m => m.isAI || m.delivered) && this.state.mice.every(m => m.delivered || m.movedThisTurn)) {
+      if (this.state.mice.every(m => m.delivered || m.movedThisTurn)) {
         this.confirmMouseTurn();
         return true;
       }
@@ -1004,16 +1024,13 @@ class GameEngine {
     if (this.state.phase === 'CAT_TURN') {
       const c = this.state.cats.find(x => x.isAI && !x.actedThisTurn);
       if (!c) return false;
-      const reach = this.getCatReachableEdges(c.id, false);
-      const edge = reach[Math.floor(Math.random() * reach.length)];
-      const adj = this.getCatAdjacentNodes(edge, false);
-      this.catAction({ catId: c.id, edgeId: edge, actionType: 'search', targetNodes: adj });
-      return true;
+      return AI.executeCatTurn(this, c);
     }
     if (this.state.phase === 'DRAFT') {
       const aiCat = this.state.cats.find(c => c.isAI && !this.state.draftPickedCats.includes(c.id));
       if (!aiCat || !this.state.draftOptions.length) return false;
-      this.selectDraftCard(0, aiCat.id);
+      const pickIdx = AI.pickDraftIndex(this, aiCat);
+      this.selectDraftCard(pickIdx, aiCat.id);
       return true;
     }
     return false;
@@ -1025,6 +1042,7 @@ class GameEngine {
     return {
       cheeseMode: this.state.cheeseMode,
       showCatChecks: this.state.showCatChecks,
+      aiDifficulty: this.state.aiDifficulty,
       round: this.state.round,
       turn: this.state.turn,
       phase: this.state.phase,

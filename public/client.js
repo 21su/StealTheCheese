@@ -11,7 +11,7 @@ let EDGE_ADJ = {};
 let WALL_ADJ = {};
 
 const HOLES = [2, 9, 142, 149];
-const OPPOSITE_HOLE = { 2: 149, 149: 2, 9: 142, 142: 9 };
+const OPPOSITE_HOLE = { 2: 142, 142: 2, 9: 149, 149: 9 };
 const QUAD_NAMES = ['A 구역', 'B 구역', 'C 구역', 'D 구역'];
 const QUAD_START_BLACKS = {
   0: [1, 2, 3, 11, 12, 13],
@@ -183,18 +183,24 @@ function getClientEdgePath(startEdgeId, targetEdgeId, maxSteps = 4) {
   return [startEdgeId, targetEdgeId];
 }
 
-function getClientEdgeQuadrant(edgeId) {
+function getClientEdgeQuadrants(edgeId) {
   const e = EDGES[edgeId];
-  if (!e) return 0;
-  const nid = e.adjNodes ? e.adjNodes[0] : e.u;
-  return NODES[nid].q;
+  if (!e) return [0];
+  const nids = e.adjNodes || [e.u, e.v];
+  return Array.from(new Set(nids.map(nid => NODES[nid].q)));
+}
+
+function getClientEdgeQuadrant(edgeId) {
+  return getClientEdgeQuadrants(edgeId)[0];
 }
 
 function catHasLonelyBonus(game, cat, overrideEdgeId = null) {
   const eid = overrideEdgeId !== null ? overrideEdgeId : cat?.edgeId;
   if (!catHasCard(cat, 'bronze_4') || eid === null || eid === undefined) return false;
-  const myQ = getClientEdgeQuadrant(eid);
-  return !game.cats.some(o => o.id !== cat.id && o.edgeId !== null && getClientEdgeQuadrant(o.edgeId) === myQ);
+  const myQs = new Set(getClientEdgeQuadrants(eid));
+  return !game.cats.some(o =>
+    o.id !== cat.id && o.edgeId !== null && getClientEdgeQuadrants(o.edgeId).some(q => myQs.has(q))
+  );
 }
 
 function getClientLonelyExtraNodes(game, cat, overrideEdgeId = null) {
@@ -800,6 +806,12 @@ document.getElementById('btnModeClassic').addEventListener('click', () => {
 document.getElementById('btnModeThree').addEventListener('click', () => {
   if (roomState?.me?.isHost) socket.emit('room:setMode', { cheeseMode: 'three' });
 });
+['easy', 'normal', 'hard'].forEach(diff => {
+  const id = diff === 'easy' ? 'btnDiffEasy' : diff === 'normal' ? 'btnDiffNormal' : 'btnDiffHard';
+  document.getElementById(id)?.addEventListener('click', () => {
+    if (roomState?.me?.isHost) socket.emit('room:setMode', { aiDifficulty: diff });
+  });
+});
 document.getElementById('btnClaimAllMouse').addEventListener('click', () => socket.emit('room:claimTeamAll', { team: 'mouse' }));
 document.getElementById('btnClaimAllCat').addEventListener('click', () => socket.emit('room:claimTeamAll', { team: 'cat' }));
 document.getElementById('btnReleaseExtra').addEventListener('click', () => socket.emit('room:releaseExtraSeats'));
@@ -914,6 +926,16 @@ function renderAll() {
     document.getElementById('btnModeClassic').className = `p-2 rounded-lg border text-left transition ${!isThree ? 'bg-amber-500/20 border-amber-400' : 'bg-stone-900 border-stone-700 opacity-70'} ${me.isHost ? 'cursor-pointer hover:border-amber-400/70' : 'cursor-default'}`;
     document.getElementById('btnModeThree').className = `p-2 rounded-lg border text-left transition ${isThree ? 'bg-amber-500/20 border-amber-400' : 'bg-stone-900 border-stone-700 opacity-70'} ${me.isHost ? 'cursor-pointer hover:border-amber-400/70' : 'cursor-default'}`;
     document.getElementById('modeHint').textContent = me.isHost ? '클릭해 모드 변경' : (isThree ? '현재: 치즈 3개 모드' : '현재: 기본 모드');
+    const aiDiff = lobby.aiDifficulty || 'normal';
+    const diffLabels = { easy: '쉬움 (얕은 탐색)', normal: '보통 (균형 추론)', hard: '어려움 (깊은 추리·협동)' };
+    const hintEl = document.getElementById('aiDiffHint');
+    if (hintEl) hintEl.textContent = diffLabels[aiDiff] || aiDiff;
+    [['easy', 'btnDiffEasy'], ['normal', 'btnDiffNormal'], ['hard', 'btnDiffHard']].forEach(([d, id]) => {
+      const b = document.getElementById(id);
+      if (!b) return;
+      const active = aiDiff === d;
+      b.className = `p-1.5 rounded-lg border text-center transition text-xs ${active ? 'bg-sky-500/25 border-sky-400 font-extrabold text-sky-200' : 'bg-stone-900 border-stone-700 font-bold text-stone-400 opacity-75'} ${me.isHost ? 'cursor-pointer hover:border-sky-400/70' : 'cursor-default'}`;
+    });
     const chkChecks = document.getElementById('chkShowCatChecks');
     chkChecks.checked = Boolean(lobby.showCatChecks);
     chkChecks.disabled = !me.isHost;
@@ -1297,21 +1319,46 @@ function renderBoard() {
   if (IMGS.board?.complete) ctx.drawImage(IMGS.board, 0, 0, canvas.width, canvas.height);
   if (!roomState?.game) return;
 
-  // Draw Quadrant Labels A, B, C, D
+  // Draw Clear Quadrant Dividing Lines & A/B/C/D Zone Badges
   const qSc = canvas.width / GRAPH.width;
-  const qBadges = [
-    { label: 'A', x: 310, y: 310 },
-    { label: 'B', x: 940, y: 310 },
-    { label: 'C', x: 310, y: 930 },
-    { label: 'D', x: 940, y: 930 }
-  ];
   ctx.save();
-  ctx.font = `900 ${Math.round(54 * qSc)}px Inter, sans-serif`;
+  const midX = canvas.width / 2;
+  const midY = canvas.height / 2;
+  ctx.strokeStyle = 'rgba(180, 83, 9, 0.62)';
+  ctx.lineWidth = Math.max(2, 3.5 * qSc);
+  ctx.setLineDash([12 * qSc, 8 * qSc]);
+  ctx.beginPath();
+  ctx.moveTo(midX, 34 * qSc); ctx.lineTo(midX, canvas.height - 34 * qSc);
+  ctx.moveTo(34 * qSc, midY); ctx.lineTo(canvas.width - 34 * qSc, midY);
+  ctx.stroke();
+  ctx.setLineDash([]);
+
+  // Subtle center-quadrant watermark + crisp outer zone badges
+  const qBadges = [
+    { label: 'A', full: 'A 구역', wx: 310, wy: 310, bx: 108, by: 42 },
+    { label: 'B', full: 'B 구역', wx: 940, wy: 310, bx: GRAPH.width - 108, by: 42 },
+    { label: 'C', full: 'C 구역', wx: 310, wy: 930, bx: 108, by: GRAPH.height - 42 },
+    { label: 'D', full: 'D 구역', wx: 940, wy: 930, bx: GRAPH.width - 108, by: GRAPH.height - 42 }
+  ];
   ctx.textAlign = 'center';
   ctx.textBaseline = 'middle';
   qBadges.forEach(q => {
-    ctx.fillStyle = 'rgba(120, 75, 30, 0.22)';
-    ctx.fillText(q.label, q.x * qSc, q.y * qSc);
+    ctx.font = `900 ${Math.round(58 * qSc)}px Inter, sans-serif`;
+    ctx.fillStyle = 'rgba(120, 75, 30, 0.18)';
+    ctx.fillText(q.label, q.wx * qSc, q.wy * qSc);
+
+    const bw = 82 * qSc, bh = 28 * qSc;
+    const x = q.bx * qSc, y = q.by * qSc;
+    ctx.fillStyle = 'rgba(28, 25, 23, 0.82)';
+    ctx.strokeStyle = 'rgba(245, 158, 11, 0.9)';
+    ctx.lineWidth = Math.max(1.2, 2 * qSc);
+    ctx.beginPath();
+    ctx.roundRect(x - bw / 2, y - bh / 2, bw, bh, 8 * qSc);
+    ctx.fill();
+    ctx.stroke();
+    ctx.font = `800 ${Math.round(17 * qSc)}px sans-serif`;
+    ctx.fillStyle = '#FEF3C7';
+    ctx.fillText(q.full, x, y + 0.5 * qSc);
   });
   ctx.restore();
 
@@ -1610,7 +1657,9 @@ canvas.addEventListener('mousemove', ev => {
     tip.textContent = `#${n.id} (${tLabel} · ${QUAD_NAMES[n.q]})`;
   } else {
     const e = EDGES[hit.id];
-    tip.textContent = `교차로 #${e.u}-#${e.v}${e.red ? ' [붉은 시작점]' : ''}`;
+    const qs = getClientEdgeQuadrants(hit.id);
+    const qStr = qs.length > 1 ? `${qs.map(q => ['A','B','C','D'][q]).join('/')} 경계` : QUAD_NAMES[qs[0]];
+    tip.textContent = `교차로 #${e.u}-#${e.v} (${qStr})${e.red ? ' [붉은 시작점]' : ''}`;
   }
   tip.classList.remove('hidden');
 });

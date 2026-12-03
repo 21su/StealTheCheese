@@ -105,6 +105,17 @@
               <div class="text-[10px] text-stone-300 mt-0.5">매 라운드 치즈 3개 유지, 빈 구역 쥐구멍 앞 출발</div>
             </button>
           </div>
+          <div class="pt-1.5 border-t border-stone-800 space-y-1.5">
+            <div class="flex items-center justify-between">
+              <span class="text-xs font-bold text-sky-300">🤖 AI 난이도 (생각 깊이 · 성향 랜덤)</span>
+              <span id="aiDiffHint" class="text-[10px] text-stone-400">보통</span>
+            </div>
+            <div class="grid grid-cols-3 gap-1.5">
+              <button id="btnDiffEasy" type="button" class="p-1.5 rounded-lg border text-center transition bg-stone-900 border-stone-700 text-xs font-bold text-stone-300">쉬움</button>
+              <button id="btnDiffNormal" type="button" class="p-1.5 rounded-lg border text-center transition bg-sky-500/20 border-sky-400 text-xs font-extrabold text-sky-200">보통</button>
+              <button id="btnDiffHard" type="button" class="p-1.5 rounded-lg border text-center transition bg-stone-900 border-stone-700 text-xs font-bold text-stone-300">어려움</button>
+            </div>
+          </div>
           <label class="flex items-center justify-between gap-2 pt-1.5 border-t border-stone-800 text-xs text-stone-200 cursor-pointer select-none">
             <span>👁️ 고양이 체크 위치 보이기 <span class="text-[10px] text-stone-400">(탐지 번호 + 보드에 반투명 원 표시)</span></span>
             <input id="chkShowCatChecks" type="checkbox" checked class="w-4 h-4 accent-amber-500 rounded" />
