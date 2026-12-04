@@ -52,7 +52,26 @@ function getStoredToken() {
 
 let lastSeenPopupId = null;
 let noticeFadeTimer = null;
+function playSfxForNotice(text, tone) {
+  if (!window.GameAudio || !text) return;
+  if (text.includes('검거') || text.includes('포획')) return window.GameAudio.play('capture');
+  if (text.includes('라운드 종료')) return window.GameAudio.play('round_end');
+  if (text.includes('치즈') && (text.includes('빼앗') || text.includes('뺏') || text.includes('도둑') || tone === 'fail')) {
+    return window.GameAudio.play('cheese_stolen');
+  }
+  if (text.includes('치즈') || tone === 'cheese') return window.GameAudio.play('cheese');
+  if (text.includes('탈출') || tone === 'escape') return window.GameAudio.play('escape');
+  if (text.includes('질주') || text.includes('담 넘기') || text.includes('쥐구멍') || text.includes('특수')) {
+    return window.GameAudio.play('skill');
+  }
+  if (text.includes('증강')) return window.GameAudio.play('augment');
+  if (tone === 'found') return window.GameAudio.play('found');
+  if (tone === 'miss') return window.GameAudio.play('miss');
+  if (tone === 'fail') return window.GameAudio.play('capture');
+}
+
 function showActionNotice(text, tone = 'info') {
+  playSfxForNotice(text, tone);
   const el = document.getElementById('actionNotice');
   if (!el || !text) return;
   const toneStyles = {
@@ -436,6 +455,8 @@ function resetToLobbyUI(toastMsg) {
   document.getElementById('chatBox').innerHTML = '';
   const waitChat = document.getElementById('waitChatBox');
   if (waitChat) waitChat.innerHTML = '';
+  lastGameOverJingleKey = null;
+  window.GameAudio?.setBgm('lobby');
   if (toastMsg) showToast(toastMsg);
 }
 
@@ -503,6 +524,7 @@ function openNicknameModal({ isChange = false, inviteCode = null } = {}) {
 }
 
 function initNicknameAndInvite() {
+  window.GameAudio?.setBgm('lobby');
   const params = new URLSearchParams(location.search);
   const qRoom = (params.get('room') || '').trim().toUpperCase();
   if (qRoom) document.getElementById('inpCode').value = qRoom;
@@ -1138,6 +1160,8 @@ function renderAll() {
   document.getElementById('btnLeaveRoom').classList.remove('hidden');
 
   if (!game) {
+    lastGameOverJingleKey = null;
+    window.GameAudio?.setBgm('lobby');
     document.getElementById('lobbyView').classList.remove('hidden');
     document.getElementById('gameView').classList.add('hidden');
   document.getElementById('btnSideTab').classList.add('hidden');
@@ -1249,6 +1273,17 @@ function renderAll() {
   }
 
   // Active Game
+  if (game.phase === 'GAME_OVER') {
+    window.GameAudio?.setBgm('lobby');
+    const jKey = `${game.round}_${game.winner}`;
+    if (lastGameOverJingleKey !== jKey) {
+      lastGameOverJingleKey = jKey;
+      const won = me.team === game.winner;
+      window.GameAudio?.play(won ? 'victory' : 'defeat');
+    }
+  } else {
+    window.GameAudio?.setBgm('game');
+  }
   document.getElementById('lobbyView').classList.add('hidden');
   document.getElementById('gameView').classList.remove('hidden');
   if (!localUI.sideDrawerOpen) document.getElementById('btnSideTab').classList.remove('hidden', 'opacity-0', 'pointer-events-none');
@@ -2102,6 +2137,14 @@ canvas.addEventListener('click', ev => {
     }
   }
 });
+
+let lastGameOverJingleKey = null;
+document.addEventListener('click', e => {
+  const btn = e.target?.closest?.('button');
+  if (btn && btn.id !== 'btnToggleAudio') {
+    window.GameAudio?.play('click');
+  }
+}, true);
 
 window.addEventListener('resize', resizeCanvas);
 bootAssets();
