@@ -71,8 +71,8 @@ function playSfxForNotice(text, tone) {
   if (tone === 'fail') return window.GameAudio.play('capture');
 }
 
-function showActionNotice(text, tone = 'info') {
-  playSfxForNotice(text, tone);
+function showActionNotice(text, tone = 'info', suppressSfx = false) {
+  if (!suppressSfx) playSfxForNotice(text, tone);
   const el = document.getElementById('actionNotice');
   if (!el || !text) return;
   const toneStyles = {
@@ -694,11 +694,85 @@ function getReplayTurnMap(frames) {
   return turnStarts;
 }
 
+function isReplayFrameChase(frames, idx) {
+  const cur = frames[idx];
+  if (!cur) return false;
+  for (let i = idx; i >= 0; i--) {
+    const f = frames[i];
+    if (f.round !== cur.round) break;
+    if (f.caption && (f.caption.includes('도둑맞') || f.caption.includes('훔') || f.caption.includes('탈취'))) return true;
+  }
+  return false;
+}
+
+function syncReplayBgm() {
+  if (!localUI.replayActive || !localUI.replayPlaying) {
+    if (roomState?.game?.phase === 'GAME_OVER') window.GameAudio?.setBgm('lobby');
+    return;
+  }
+  const frames = roomState?.game?.replayFrames || [];
+  window.GameAudio?.setBgm(isReplayFrameChase(frames, localUI.replayIdx) ? 'game_chase' : 'game');
+}
+
+function playReplayFrameAudioAndPopup(f) {
+  if (!f || !f.caption) return;
+  const txt = f.caption;
+  let tone = 'info';
+  if (txt.includes('검거') || txt.includes('포획')) tone = 'fail';
+  else if (txt.includes('탈출')) tone = 'escape';
+  else if (txt.includes('치즈')) tone = 'cheese';
+  else if (txt.includes('발견')) tone = 'found';
+  else if (txt.includes('수색')) tone = 'miss';
+
+  if (txt.includes('검거') || txt.includes('포획')) window.GameAudio?.play('capture');
+  else if (txt.includes('라운드 종료')) window.GameAudio?.play('round_end');
+  else if (txt.includes('치즈') && (txt.includes('도둑') || txt.includes('빼앗') || txt.includes('뺏'))) window.GameAudio?.play('cheese_stolen');
+  else if (txt.includes('치즈') && txt.includes('배치')) window.GameAudio?.play('place_cheese');
+  else if (txt.includes('치즈')) window.GameAudio?.play('cheese');
+  else if (txt.includes('탈출')) window.GameAudio?.play('escape');
+  else if (txt.includes('증강') || txt.includes('드래프트')) window.GameAudio?.play('augment');
+  else if (txt.includes('질주') || txt.includes('담 넘기') || txt.includes('쥐구멍')) window.GameAudio?.play('skill');
+  else if (txt.includes('발견')) window.GameAudio?.play('found');
+  else if (txt.includes('수색')) window.GameAudio?.play('miss');
+  else if (txt.includes('이동')) window.GameAudio?.play('mouse_move');
+
+  const isMajor = ['검거', '포획', '탈출', '치즈', '라운드 종료', '증강', '발견'].some(k => txt.includes(k));
+  if (isMajor) showActionNotice(`[${f.round}R ${f.turn}턴] ${txt}`, tone, true);
+}
+
+let replayExporter = null;
+function updateExportButtonUI() {
+  const btn = document.getElementById('btnExportReplay');
+  if (!btn) return;
+  if (replayExporter) {
+    btn.textContent = `⏹ 녹화 중 (${replayExporter.cur}/${replayExporter.total})`;
+    btn.className = 'px-2 py-1 rounded-lg bg-red-500/30 hover:bg-red-500/45 border border-red-400 text-[10px] font-extrabold text-red-200 animate-pulse';
+  } else {
+    btn.textContent = '🎥 MP4 저장';
+    btn.className = 'px-2 py-1 rounded-lg bg-sky-500/20 hover:bg-sky-500/35 border border-sky-400/50 text-[10px] font-extrabold text-sky-200';
+  }
+}
+
+function finishReplayExport(saveFile = true) {
+  const exp = replayExporter;
+  if (!exp) return;
+  replayExporter = null;
+  if (exp.rafId) cancelAnimationFrame(exp.rafId);
+  if (exp.recorder) exp.recorder._saveOnStop = saveFile;
+  if (exp.recorder && exp.recorder.state !== 'inactive') {
+    try { exp.recorder.stop(); } catch {}
+  } else {
+    exp.stream?.getTracks().forEach(t => t.stop());
+  }
+  updateExportButtonUI();
+}
+
 function stopReplayTimer() {
   if (replayTimer) { clearTimeout(replayTimer); replayTimer = null; }
   localUI.replayPlaying = false;
   const btn = document.getElementById('btnRepPlay');
   if (btn) btn.textContent = '▶ 재생';
+  syncReplayBgm();
 }
 
 function updateReplaySpeedButtons() {
@@ -715,22 +789,25 @@ function scheduleNextReplayTick() {
   if (!localUI.replayPlaying) return;
   const frames = roomState?.game?.replayFrames || [];
   if (localUI.replayIdx >= frames.length - 1) {
+    if (replayExporter) {
+      setTimeout(() => finishReplayExport(true), 550);
+    }
     stopReplayTimer();
     return;
   }
   const cur = frames[localUI.replayIdx];
   const nxt = frames[localUI.replayIdx + 1];
   const sameTurn = cur && nxt && cur.round === nxt.round && cur.turn === nxt.turn;
-  // Mid-turn actions fast-forward quickly; turn/round transitions hold clearly
   const baseMs = sameTurn ? 260 : 950;
   const delay = Math.max(70, Math.round(baseMs / (localUI.replaySpeed || 1)));
   replayTimer = setTimeout(() => {
     if (!localUI.replayPlaying) return;
     if (localUI.replayIdx < frames.length - 1) {
       localUI.replayIdx++;
-      updateReplayUI();
+      updateReplayUI(true);
       scheduleNextReplayTick();
     } else {
+      if (replayExporter) setTimeout(() => finishReplayExport(true), 550);
       stopReplayTimer();
     }
   }, delay);
@@ -739,22 +816,24 @@ function scheduleNextReplayTick() {
 window.startReplay = () => {
   const frames = roomState?.game?.replayFrames;
   if (!frames || !frames.length) return showToast('재생할 다시보기 기록이 없습니다.');
+  finishReplayExport(false);
   stopReplayTimer();
   localUI.replayActive = true;
   localUI.replayIdx = 0;
   document.getElementById('replayBar').classList.remove('hidden');
   updateReplaySpeedButtons();
-  updateReplayUI();
+  updateReplayUI(false);
 };
 
 function exitReplay() {
+  finishReplayExport(false);
   stopReplayTimer();
   localUI.replayActive = false;
   document.getElementById('replayBar').classList.add('hidden');
   renderBoard();
 }
 
-function updateReplayUI() {
+function updateReplayUI(triggerSfx = false) {
   const frames = roomState?.game?.replayFrames || [];
   if (!frames.length) return;
   localUI.replayIdx = Math.max(0, Math.min(frames.length - 1, localUI.replayIdx));
@@ -770,11 +849,149 @@ function updateReplayUI() {
   const slider = document.getElementById('replaySlider');
   slider.max = frames.length - 1;
   slider.value = localUI.replayIdx;
+  if (replayExporter) {
+    replayExporter.cur = localUI.replayIdx + 1;
+    updateExportButtonUI();
+  }
   renderBoard();
+  if (triggerSfx && localUI.replayPlaying) {
+    syncReplayBgm();
+    playReplayFrameAudioAndPopup(f);
+  }
 }
 
+function startReplayExportMp4() {
+  if (replayExporter) {
+    finishReplayExport(false);
+    stopReplayTimer();
+    showToast('영상 내보내기를 취소했습니다.');
+    return;
+  }
+  const frames = roomState?.game?.replayFrames || [];
+  if (!frames.length) return showToast('내보낼 다시보기 기록이 없습니다.');
+  if (typeof MediaRecorder === 'undefined' || !canvas.captureStream) {
+    return showToast('현재 브라우저는 영상 녹화를 지원하지 않습니다.');
+  }
+
+  const mimeCandidates = [
+    'video/mp4;codecs=avc1.42E01E,mp4a.40.2',
+    'video/mp4;codecs=avc1',
+    'video/mp4',
+    'video/webm;codecs=vp9,opus',
+    'video/webm'
+  ];
+  const mimeType = mimeCandidates.find(m => MediaRecorder.isTypeSupported(m)) || '';
+  const isMp4 = mimeType.includes('mp4');
+
+  const expCanvas = document.createElement('canvas');
+  expCanvas.width = 1000;
+  expCanvas.height = 992;
+  const ectx = expCanvas.getContext('2d');
+
+  const videoStream = expCanvas.captureStream(30);
+  const combinedStream = new MediaStream(videoStream.getVideoTracks());
+  const audioStream = window.GameAudio?.getAudioStream?.();
+  if (audioStream) {
+    audioStream.getAudioTracks().forEach(t => combinedStream.addTrack(t));
+  }
+
+  const chunks = [];
+  let recorder;
+  try {
+    recorder = new MediaRecorder(combinedStream, mimeType ? { mimeType, videoBitsPerSecond: 3500000 } : undefined);
+  } catch {
+    recorder = new MediaRecorder(videoStream);
+  }
+
+  replayExporter = {
+    recorder,
+    stream: combinedStream,
+    cur: 1,
+    total: frames.length,
+    saveOnStop: true,
+    rafId: null
+  };
+
+  recorder.ondataavailable = ev => {
+    if (ev.data && ev.data.size > 0) chunks.push(ev.data);
+  };
+  recorder.onstop = () => {
+    combinedStream.getTracks().forEach(t => t.stop());
+    const shouldSave = chunks.length > 0 && Boolean(recorder._saveOnStop);
+    if (shouldSave) {
+      const blob = new Blob(chunks, { type: mimeType || 'video/mp4' });
+      const url = URL.createObjectURL(blob);
+      const a = document.createElement('a');
+      const now = new Date();
+      const stamp = `${now.getFullYear()}${String(now.getMonth() + 1).padStart(2, '0')}${String(now.getDate()).padStart(2, '0')}_${String(now.getHours()).padStart(2, '0')}${String(now.getMinutes()).padStart(2, '0')}`;
+      a.href = url;
+      a.download = `steal_the_cheese_replay_${stamp}.${isMp4 ? 'mp4' : 'webm'}`;
+      document.body.appendChild(a);
+      a.click();
+      document.body.removeChild(a);
+      setTimeout(() => URL.revokeObjectURL(url), 5000);
+      showToast(isMp4 ? '🎬 다시보기 MP4 영상이 저장되었습니다!' : '🎬 다시보기 영상이 저장되었습니다!');
+    }
+  };
+
+  function drawExportFrame() {
+    if (!replayExporter) return;
+    const ew = expCanvas.width;
+    const eh = expCanvas.height;
+    ectx.clearRect(0, 0, ew, eh);
+    ectx.drawImage(canvas, 0, 0, ew, eh);
+
+    const curFrame = frames[localUI.replayIdx];
+    if (curFrame) {
+      // Top-center compact popup banner (board + popup only)
+      const badge = `${curFrame.round}R ${curFrame.turn}턴`;
+      const cap = curFrame.caption || '';
+      const bannerText = `${badge} · ${cap}`;
+      ectx.save();
+      ectx.font = '800 18px sans-serif';
+      const maxTextW = ew - 120;
+      let displayTxt = bannerText;
+      while (ectx.measureText(displayTxt).width > maxTextW && displayTxt.length > 12) {
+        displayTxt = displayTxt.slice(0, -2) + '…';
+      }
+      const tw = ectx.measureText(displayTxt).width;
+      const bw = Math.min(ew - 40, tw + 44);
+      const bh = 42;
+      const bx = (ew - bw) / 2;
+      const by = 14;
+
+      ectx.fillStyle = 'rgba(20, 14, 10, 0.88)';
+      ectx.strokeStyle = 'rgba(245, 158, 11, 0.85)';
+      ectx.lineWidth = 2;
+      ectx.beginPath();
+      ectx.roundRect(bx, by, bw, bh, 999);
+      ectx.fill();
+      ectx.stroke();
+
+      ectx.fillStyle = '#FEF3C7';
+      ectx.textAlign = 'center';
+      ectx.textBaseline = 'middle';
+      ectx.fillText(displayTxt, ew / 2, by + bh / 2 + 1);
+      ectx.restore();
+    }
+    replayExporter.rafId = requestAnimationFrame(drawExportFrame);
+  }
+
+  localUI.replayActive = true;
+  localUI.replayIdx = 0;
+  localUI.replayPlaying = true;
+  document.getElementById('btnRepPlay').textContent = '⏸ 일시정지';
+  updateReplayUI(true);
+  drawExportFrame();
+  recorder.start(250);
+  updateExportButtonUI();
+  scheduleNextReplayTick();
+  showToast('🎥 보드판+팝업 영상 녹화를 시작합니다...');
+}
+
+document.getElementById('btnExportReplay')?.addEventListener('click', startReplayExportMp4);
 document.getElementById('btnExitReplay').addEventListener('click', exitReplay);
-document.getElementById('btnRepFirst').addEventListener('click', () => { stopReplayTimer(); localUI.replayIdx = 0; updateReplayUI(); });
+document.getElementById('btnRepFirst').addEventListener('click', () => { stopReplayTimer(); localUI.replayIdx = 0; updateReplayUI(false); });
 document.getElementById('btnRepPrev').addEventListener('click', () => {
   stopReplayTimer();
   const frames = roomState?.game?.replayFrames || [];
@@ -784,7 +1001,7 @@ document.getElementById('btnRepPrev').addEventListener('click', () => {
     if (turnStarts[i].idx < localUI.replayIdx) { target = turnStarts[i].idx; break; }
   }
   localUI.replayIdx = target;
-  updateReplayUI();
+  updateReplayUI(false);
 });
 document.getElementById('btnRepNext').addEventListener('click', () => {
   stopReplayTimer();
@@ -795,10 +1012,10 @@ document.getElementById('btnRepNext').addEventListener('click', () => {
     if (turnStarts[i].idx > localUI.replayIdx) { target = turnStarts[i].idx; break; }
   }
   localUI.replayIdx = target;
-  updateReplayUI();
+  updateReplayUI(false);
 });
-document.getElementById('btnRepLast').addEventListener('click', () => { stopReplayTimer(); localUI.replayIdx = (roomState?.game?.replayFrames?.length || 1) - 1; updateReplayUI(); });
-document.getElementById('replaySlider').addEventListener('input', e => { stopReplayTimer(); localUI.replayIdx = Number(e.target.value); updateReplayUI(); });
+document.getElementById('btnRepLast').addEventListener('click', () => { stopReplayTimer(); localUI.replayIdx = (roomState?.game?.replayFrames?.length || 1) - 1; updateReplayUI(false); });
+document.getElementById('replaySlider').addEventListener('input', e => { stopReplayTimer(); localUI.replayIdx = Number(e.target.value); updateReplayUI(false); });
 document.querySelectorAll('.rep-speed-btn').forEach(btn => {
   btn.addEventListener('click', () => {
     localUI.replaySpeed = Number(btn.dataset.speed) || 1;
@@ -815,6 +1032,7 @@ document.getElementById('btnRepPlay').addEventListener('click', () => {
   if (localUI.replayIdx >= frames.length - 1) localUI.replayIdx = 0;
   localUI.replayPlaying = true;
   document.getElementById('btnRepPlay').textContent = '⏸ 일시정지';
+  updateReplayUI(true);
   scheduleNextReplayTick();
 });
 
@@ -1275,7 +1493,9 @@ function renderAll() {
 
   // Active Game
   if (game.phase === 'GAME_OVER') {
-    window.GameAudio?.setBgm('lobby');
+    if (!(localUI.replayActive && localUI.replayPlaying)) {
+      window.GameAudio?.setBgm('lobby');
+    }
     const jKey = `${game.round}_${game.winner}`;
     if (lastGameOverJingleKey !== jKey) {
       lastGameOverJingleKey = jKey;
@@ -1283,7 +1503,12 @@ function renderAll() {
       window.GameAudio?.play(won ? 'victory' : 'defeat');
     }
   } else {
-    window.GameAudio?.setBgm('game');
+    const isCheeseStolen = Boolean(
+      (game.stolenQuadsThisRound && game.stolenQuadsThisRound.length > 0) ||
+      (game.stolenTokens && game.stolenTokens.length > 0) ||
+      (game.cheeses && game.cheeses.some(c => c.stolenBy !== null))
+    );
+    window.GameAudio?.setBgm(isCheeseStolen ? 'game_chase' : 'game');
   }
   document.getElementById('lobbyView').classList.add('hidden');
   document.getElementById('gameView').classList.remove('hidden');

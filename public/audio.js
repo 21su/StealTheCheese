@@ -11,6 +11,7 @@
   let masterGain = null;
   let bgmGain = null;
   let sfxGain = null;
+  let streamDest = null;
 
   let muted = false;
   let bgmMuted = false;
@@ -46,6 +47,10 @@
       ctx = new AC();
       masterGain = ctx.createGain();
       masterGain.connect(ctx.destination);
+      if (typeof ctx.createMediaStreamDestination === 'function') {
+        streamDest = ctx.createMediaStreamDestination();
+        masterGain.connect(streamDest);
+      }
 
       bgmGain = ctx.createGain();
       bgmGain.connect(masterGain);
@@ -129,6 +134,8 @@
   const LOBBY_MEL  = [N.E4, N.G4, N.C5, 0, N.B4, N.A4, N.E4, 0, N.F4, N.A4, N.C5, N.A4, N.G4, 0, N.D4, N.G4];
   const GAME_BASS  = [N.D3, 0, N.D3, N.A3, N.Bb3, 0, N.F3, 0, N.G3, 0, N.D3, 0, N.A3, N.G3, N.E3, N.A3];
   const GAME_MEL   = [N.D5, 0, N.F5, N.E5, N.D5, 0, N.Bb4, 0, N.G4, N.Bb4, N.D5, 0, N.Cs5, N.A4, N.E4, 0];
+  const CHASE_BASS = [N.D3, N.D3, N.A3, N.D3, N.Eb3, N.Eb3, N.Bb3, N.Eb3, N.C3, N.C3, N.G3, N.C3, N.A3, N.Bb3, N.A3, N.G3];
+  const CHASE_MEL  = [N.D5, 0, N.Eb5, N.D5, N.F5, 0, N.Eb5, N.D5, N.G5, 0, N.F5, N.Eb5, N.Cs5, N.D5, N.A4, 0];
 
   function tickBgm() {
     if (muted || bgmMuted || bgmVol <= 0 || currentBgm === 'none' || !ctx || ctx.state !== 'running') return;
@@ -143,6 +150,15 @@
       if (i % 2 === 1) {
         tone({ freq: 1400, endFreq: 900, type: 'sine', dur: 0.03, vol: 0.03, target: 'bgm' });
       }
+    } else if (currentBgm === 'game_chase') {
+      const i = stepIdx % CHASE_BASS.length;
+      if (CHASE_BASS[i]) tone({ freq: CHASE_BASS[i], type: 'sawtooth', dur: 0.13, vol: 0.15, target: 'bgm', filterFreq: 520 });
+      if (CHASE_MEL[i]) tone({ freq: CHASE_MEL[i], type: 'square', dur: 0.11, vol: 0.09, target: 'bgm', filterFreq: 1500 });
+      if (i % 2 === 0) {
+        tone({ freq: 160, endFreq: 75, type: 'sine', dur: 0.07, vol: 0.12, target: 'bgm' });
+      } else {
+        tone({ freq: 1900, endFreq: 1100, type: 'sine', dur: 0.025, vol: 0.04, target: 'bgm' });
+      }
     }
     stepIdx++;
   }
@@ -150,12 +166,12 @@
   function startBgmLoop() {
     if (bgmTimer) { clearInterval(bgmTimer); bgmTimer = null; }
     if (currentBgm === 'none') return;
-    const intervalMs = currentBgm === 'game' ? 225 : 265;
+    const intervalMs = currentBgm === 'game_chase' ? 165 : currentBgm === 'game' ? 225 : 265;
     bgmTimer = setInterval(tickBgm, intervalMs);
   }
 
   function setBgm(mode) {
-    if (!['none', 'lobby', 'game'].includes(mode)) return;
+    if (!['none', 'lobby', 'game', 'game_chase'].includes(mode)) return;
     if (currentBgm === mode) return;
     currentBgm = mode;
     stepIdx = 0;
@@ -192,8 +208,11 @@
         tone({ freq: N.C6, type: 'triangle', dur: 0.2, vol: 0.24, delay: 0.14 });
         break;
       case 'cheese_stolen':
-        tone({ freq: N.A4, endFreq: N.Eb4, type: 'sawtooth', dur: 0.2, vol: 0.15, filterFreq: 1300 });
-        tone({ freq: N.G4, endFreq: N.D4, type: 'triangle', dur: 0.22, vol: 0.18, delay: 0.12 });
+        // Two-cycle theft alarm siren (rise & fall)
+        tone({ freq: 540, endFreq: 1020, type: 'sawtooth', dur: 0.22, vol: 0.16, delay: 0.00, filterFreq: 1800 });
+        tone({ freq: 1020, endFreq: 520, type: 'sawtooth', dur: 0.22, vol: 0.15, delay: 0.21, filterFreq: 1600 });
+        tone({ freq: 540, endFreq: 1060, type: 'sawtooth', dur: 0.22, vol: 0.16, delay: 0.44, filterFreq: 1900 });
+        tone({ freq: 1060, endFreq: 500, type: 'sawtooth', dur: 0.26, vol: 0.14, delay: 0.65, filterFreq: 1500 });
         break;
       case 'escape':
         [N.C5, N.E5, N.G5, N.C6].forEach((f, idx) => {
@@ -342,10 +361,16 @@
     rngSfx?.addEventListener('change', () => play('cheese'));
   });
 
+  function getAudioStream() {
+    if (!muted) ensureContext();
+    return streamDest ? streamDest.stream : null;
+  }
+
   window.GameAudio = {
     play,
     setBgm,
     toggleMute,
+    getAudioStream,
     isMuted: () => muted
   };
 })();
