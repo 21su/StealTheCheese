@@ -1689,6 +1689,50 @@ function renderBoard() {
     ctx.fillStyle = '#FEF3C7';
     ctx.fillText(q.full, x, y + 0.5 * qSc);
   });
+
+  // Bottom border legend between C & D holes (bright dots + crisp white text)
+  const legItems = [
+    { color: '#38BDF8', label: '생쥐 이동' },
+    { color: '#FB923C', label: '고양이 교차로' },
+    { color: '#34D399', label: '수색 대상' },
+    { color: '#F87171', label: '포획 대상' }
+  ];
+  const legFontPx = Math.max(11, Math.round(15.5 * qSc));
+  ctx.font = `800 ${legFontPx}px sans-serif`;
+  const dotR = 5.5 * qSc;
+  const dotGap = 7 * qSc;
+  const itemGap = 22 * qSc;
+  const widths = legItems.map(it => dotR * 2 + dotGap + ctx.measureText(it.label).width);
+  const totalW = widths.reduce((a, b) => a + b, 0) + itemGap * (legItems.length - 1);
+  const legY = (GRAPH.height - 15) * qSc;
+  const pillW = totalW + 30 * qSc;
+  const pillH = 24 * qSc;
+
+  ctx.fillStyle = 'rgba(18, 12, 9, 0.72)';
+  ctx.beginPath();
+  ctx.roundRect(midX - pillW / 2, legY - pillH / 2, pillW, pillH, 999);
+  ctx.fill();
+
+  let curX = midX - totalW / 2;
+  ctx.textAlign = 'left';
+  ctx.textBaseline = 'middle';
+  legItems.forEach((it, i) => {
+    ctx.fillStyle = it.color;
+    ctx.beginPath();
+    ctx.arc(curX + dotR, legY, dotR, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.strokeStyle = 'rgba(255,255,255,0.65)';
+    ctx.lineWidth = Math.max(1, 1.2 * qSc);
+    ctx.stroke();
+
+    ctx.shadowColor = 'rgba(0, 0, 0, 0.95)';
+    ctx.shadowBlur = 3 * qSc;
+    ctx.fillStyle = '#FFFFFF';
+    ctx.fillText(it.label, curX + dotR * 2 + dotGap, legY + 0.5 * qSc);
+    ctx.shadowBlur = 0;
+
+    curX += widths[i] + itemGap;
+  });
   ctx.restore();
 
   const { game, me } = roomState;
