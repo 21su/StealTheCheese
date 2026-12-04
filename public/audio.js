@@ -168,6 +168,14 @@
       case 'click':
         tone({ freq: 620, endFreq: 310, type: 'sine', dur: 0.04, vol: 0.14 });
         break;
+      case 'mouse_move':
+        tone({ freq: 520, endFreq: 740, type: 'sine', dur: 0.055, vol: 0.18 });
+        tone({ freq: 620, endFreq: 480, type: 'triangle', dur: 0.06, vol: 0.14, delay: 0.055 });
+        break;
+      case 'place_cheese':
+        tone({ freq: 340, endFreq: 510, type: 'triangle', dur: 0.08, vol: 0.22 });
+        tone({ freq: 660, endFreq: 780, type: 'sine', dur: 0.1, vol: 0.18, delay: 0.06 });
+        break;
       case 'skill':
         noiseBurst({ dur: 0.14, vol: 0.16, filterFreq: 1600 });
         tone({ freq: 440, endFreq: 880, type: 'triangle', dur: 0.15, vol: 0.2 });

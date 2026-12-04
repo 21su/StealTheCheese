@@ -59,6 +59,7 @@ function playSfxForNotice(text, tone) {
   if (text.includes('치즈') && (text.includes('빼앗') || text.includes('뺏') || text.includes('도둑') || tone === 'fail')) {
     return window.GameAudio.play('cheese_stolen');
   }
+  if (text.includes('치즈') && text.includes('배치')) return window.GameAudio.play('place_cheese');
   if (text.includes('치즈') || tone === 'cheese') return window.GameAudio.play('cheese');
   if (text.includes('탈출') || tone === 'escape') return window.GameAudio.play('escape');
   if (text.includes('질주') || text.includes('담 넘기') || text.includes('쥐구멍') || text.includes('특수')) {
@@ -2083,12 +2084,16 @@ canvas.addEventListener('click', ev => {
   if (!hit) return;
 
   if (game.phase === 'SETUP_CHEESE' && me.team === 'mouse' && hit.kind === 'node') {
+    window.GameAudio?.play('place_cheese');
     socket.emit('game:action', { type: 'placeCheese', nodeId: hit.id });
   } else if (game.phase === 'SETUP_MICE' && me.team === 'mouse' && hit.kind === 'node') {
+    window.GameAudio?.play('mouse_move');
     socket.emit('game:action', { type: 'placeMouseStart', nodeId: hit.id });
   } else if (game.phase === 'SETUP_CATS' && me.team === 'cat' && hit.kind === 'edge') {
+    window.GameAudio?.play('click');
     socket.emit('game:action', { type: 'placeCatStart', edgeId: hit.id });
   } else if (game.phase === 'MOUSE_TURN' && me.team === 'mouse' && hit.kind === 'node') {
+    window.GameAudio?.play(localUI.selectedMouseCard ? 'skill' : 'mouse_move');
     socket.emit('game:action', { type: 'stageMouseMove', mouseId: localUI.selectedMouseId, nodeId: hit.id, cardType: localUI.selectedMouseCard });
     localUI.selectedMouseCard = null;
   } else if (game.phase === 'CAT_TURN' && me.team === 'cat') {
